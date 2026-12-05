@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.56 (versionCode 67)
+- All tabs use the same text size, and all action captions use the same size: each group takes the
+  size of the label that needs the most shrinking to fit. Recomputed when the text size, font,
+  tabs or layout change.
+
 ## 1.55 (versionCode 66)
 - Less space between the clock and the line under it (date or now-playing): the line moves up into
   the clock's empty descent space, leaving a small gap; the clock gets that room to grow.

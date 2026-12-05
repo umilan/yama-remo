@@ -678,6 +678,13 @@ public class MainActivity extends Activity {
         });
         for (Btn b : actionButtons()) transportRow.addView(b, weight());
         root.addView(transportRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(104)));
+        View.OnLayoutChangeListener relabel = new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol) { ui.removeCallbacks(equalizeLater); ui.post(equalizeLater); }
+            }
+        };
+        tabs.addOnLayoutChangeListener(relabel);
+        transportRow.addOnLayoutChangeListener(relabel);
 
         // --- bottom: volume when on; Settings / update / IP when off
         bottom = new android.widget.FrameLayout(this);
@@ -824,6 +831,23 @@ public class MainActivity extends Activity {
     Btn[] actionButtons() {
         return new Btn[] { prevBtn, shuffleBtn, settingsBtn, playBtn, muteBtn, repeatBtn, nextBtn };
     }
+
+    /** Same text size for all tabs, and for all action captions: the smallest size any of them needs. */
+    void equalizeLabels() {
+        if (srcBtns == null) return;
+        java.util.List<Btn> tabs = new java.util.ArrayList<Btn>(java.util.Arrays.asList(srcBtns));
+        if (otherTab.getVisibility() == View.VISIBLE) tabs.add(otherTab);
+        tabs.add(offBtn);
+        float min = Float.MAX_VALUE;
+        for (Btn b : tabs) if (b.getWidth() > 0) min = Math.min(min, b.fittingTextPx(false));
+        if (min < Float.MAX_VALUE) for (Btn b : tabs) if (b.fixedTextPx != min) { b.fixedTextPx = min; b.invalidate(); }
+        min = Float.MAX_VALUE;
+        for (Btn b : actionButtons())
+            if (b.getVisibility() == View.VISIBLE && b.getWidth() > 0) min = Math.min(min, b.fittingTextPx(true));
+        if (min < Float.MAX_VALUE) for (Btn b : actionButtons()) if (b.fixedCaptionPx != min) { b.fixedCaptionPx = min; b.invalidate(); }
+    }
+
+    final Runnable equalizeLater = new Runnable() { public void run() { equalizeLabels(); } };
 
     Btn iconBtn(int icon, String caption, final String cmd) {
         Btn b = new Btn(this);
@@ -1589,6 +1613,8 @@ public class MainActivity extends Activity {
         else if (!connected) { ipText.setText("IP " + ip() + " · not connected"); ipText.setTextColor(C_RED); }
         else { ipText.setText("IP " + ip()); ipText.setTextColor(C_DIM); }
         applyPlayingClock();
+        ui.removeCallbacks(equalizeLater);
+        ui.post(equalizeLater); // labels may have changed (Play/Pause, Mute/Unmute, extra tab)
         if (!updateBusy || pendingUpdate == null) {
             updateText.setText(pendingUpdate != null ? "Update " + pendingUpdate.versionName : "v" + versionName());
             updateText.setTextColor(pendingUpdate != null ? C_AMBER : C_DIM);

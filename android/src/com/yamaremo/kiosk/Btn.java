@@ -27,6 +27,8 @@ public class Btn extends View {
     float textSize = 20;          // sp
     boolean bold = true;
     float offsetY;                // draw the label this far below the centre
+    float fixedTextPx;            // > 0: label size shared by a group of buttons (tabs)
+    float fixedCaptionPx;         // > 0: caption size shared by a group (action row)
     Runnable repeat;              // if set: fires on press and repeats while held
 
     private boolean pressed;
@@ -46,6 +48,17 @@ public class Btn extends View {
     public Btn(Context c) {
         super(c);
         setClickable(true);
+    }
+
+    /** Label size (px) that fits this button's width, starting from the normal scaled size. */
+    float fittingTextPx(boolean caption) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(caption ? Fonts.regular : (bold ? Fonts.bold : Fonts.regular));
+        float size = sp(caption ? 15 : textSize) * Fonts.scale;
+        float max = getWidth() - dp(caption ? 6 : 8);
+        p.setTextSize(size);
+        while (size > sp(8) && max > 0 && p.measureText(label) > max) { size *= 0.94f; p.setTextSize(size); }
+        return size;
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
@@ -110,6 +123,7 @@ public class Btn extends View {
                 paint.setTextSize(sp(15) * Fonts.scale);
                 paint.setTypeface(Fonts.regular);
                 paint.setTextAlign(Paint.Align.CENTER);
+                if (fixedCaptionPx > 0) paint.setTextSize(fixedCaptionPx);
                 while (paint.getTextSize() > sp(8) && paint.measureText(label) > w - dp(6)) paint.setTextSize(paint.getTextSize() * 0.94f);
                 c.drawText(label, cx, iy + s / 2 + dp(14) + paint.getTextSize() * 0.8f, paint);
             }
@@ -122,6 +136,7 @@ public class Btn extends View {
         paint.setTextAlign(Paint.Align.CENTER);
         String t = label;
         float max = w - dp(8);
+        if (fixedTextPx > 0) paint.setTextSize(fixedTextPx);
         // too wide (big text size, long name): shrink the text to fit instead of cutting it
         while (paint.getTextSize() > sp(8) && paint.measureText(t) > max) paint.setTextSize(paint.getTextSize() * 0.94f);
         Paint.FontMetrics fm = paint.getFontMetrics();
