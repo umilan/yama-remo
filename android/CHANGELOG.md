@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.58.1 (versionCode 72)
+- Fix: with a large clock the line under it (now playing / date) was cut at the bottom. When clock
+  and line don't fit, the gap first shrinks to a small minimum, then the clock moves up into the
+  empty space above its digits; the line under the clock always stays whole.
+
 ## 1.58 (versionCode 71)
 - Settings close by themselves after 5 minutes without a touch and the live screen returns. Unsaved
   changes are dropped (like Cancel); ✕ or Back still save. Every touch restarts the 5 minutes.

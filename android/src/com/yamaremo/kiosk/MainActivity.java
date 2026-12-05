@@ -1336,8 +1336,22 @@ public class MainActivity extends Activity {
         if (clp.leftMargin != -over) { clp.leftMargin = -over; clp.rightMargin = -over; clockText.setLayoutParams(clp); }
         clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
         LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dateText.getLayoutParams();
-        int dateMargin = (int) dateGap(clockText.getPaint().getFontMetrics());
+        android.graphics.Paint.FontMetrics cfm = clockText.getPaint().getFontMetrics();
+        float gapNow = dateGap(cfm);
+        // too tall for the space (big clock): first narrow the gap to a small minimum, then move the
+        // clock up into its own empty space above the digits, so the line under it is never cut
+        float total = (cfm.descent - cfm.ascent) + gapNow + dateH;
+        float minGap = dp(6) - cfm.descent * 0.85f;
+        if (total > h && gapNow > minGap) {
+            float cut = Math.min(total - h, gapNow - minGap);
+            gapNow -= cut;
+            total -= cut;
+        }
+        int lift = total > h ? (int) Math.ceil(total - h) : 0;
+        int dateMargin = (int) gapNow;
         if (dlp.topMargin != dateMargin) { dlp.topMargin = dateMargin; dateText.setLayoutParams(dlp); }
+        LinearLayout.LayoutParams lifted = (LinearLayout.LayoutParams) clockText.getLayoutParams();
+        if (lifted.topMargin != -lift) { lifted.topMargin = -lift; clockText.setLayoutParams(lifted); }
         // same check for the playing screen: song + artist + station rows
         float rows = lineHeight(trackText, true) + lineHeight(artistText, true) + lineHeight(stationText, true) + dp(26);
         if (rows > h) {
