@@ -1,5 +1,11 @@
 # Android kiosk app — changelog
 
+## 1.57 (versionCode 70)
+- Clock without safe limits: it scales with the text size all the way to 400 % (100 % = 70 % of the
+  largest size that fits), even beyond the screen; an oversized clock stays centred and is cut at
+  the edges instead of showing "14:…".
+- ADVANCED: "Keep the clock inside the screen" (off by default) brings back the limit.
+
 ## 1.56.2 (versionCode 69)
 - Fix: pinching above 100 % didn't make the clock bigger (it already filled the height at 100 %).
   The clock is now 70 % of the largest size that fits at 100 % text size, grows with the pinch and

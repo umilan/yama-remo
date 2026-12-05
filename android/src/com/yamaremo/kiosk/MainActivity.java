@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     static final String PREF_OFF_MIN = "autooff_minute";      // minutes after midnight
     static final String PREF_OFF_LAST = "autooff_last";       // yyyymmdd of the last auto-off
     static final String PREF_PLAYING_CLOCK = "playing_clock"; // playing screen shows the clock (double tap)
+    static final String PREF_CLOCK_SAFE = "clock_safe";       // keep the clock inside the screen
     static final String PREF_ART_LEVEL = "art_level";        // its visibility, %
     static final String PREF_DIM_CAMERA = "autodim_camera";
     static final String PREF_NIGHT_LUX = "night_lux";        // light sensor: night below this many lux
@@ -594,6 +595,7 @@ public class MainActivity extends Activity {
         clockBox.setOrientation(LinearLayout.VERTICAL);
         clockBox.setGravity(Gravity.CENTER);
         clockText = text("", 300, C_TEXT, true);
+        clockText.setEllipsize(null); // a clock bigger than the screen is cut at the edges, not "14:…"
         clockText.setIncludeFontPadding(false);
         clockText.setGravity(Gravity.CENTER);
         dateText = text("", 46, C_TEXT, true);
@@ -1322,8 +1324,16 @@ public class MainActivity extends Activity {
             if ((fm.descent - fm.ascent) + dateGap(fm) + dateH <= h - dp(4)) break;
             px -= 4;
         }
-        // 2. text size picks a share of it: 100 % = 70 % of the largest, full size from about 143 %
-        px = Math.max(min, px * Math.min(1f, 0.7f * k));
+        // 2. text size picks a share of it: 100 % = 70 % of the largest. With "keep the clock inside the
+        //    screen" it stops at the largest (about 143 %); without, it keeps growing and may overflow.
+        //    (px from step 1 already depends on k only through nothing: base size at 100 %)
+        boolean safe = prefs.getBoolean(PREF_CLOCK_SAFE, false);
+        px = Math.max(min, px * (safe ? Math.min(1f, 0.7f * k) : 0.7f * k));
+        // overflowing clock: let it be wider than its box (negative margins) so it stays centred
+        float textW = p.measureText(clockText.getText().toString()) * px / Math.max(1f, p.getTextSize());
+        int over = safe ? 0 : (int) Math.max(0, (textW - w) / 2 + dp(4));
+        LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) clockText.getLayoutParams();
+        if (clp.leftMargin != -over) { clp.leftMargin = -over; clp.rightMargin = -over; clockText.setLayoutParams(clp); }
         clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
         LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dateText.getLayoutParams();
         int dateMargin = (int) dateGap(clockText.getPaint().getFontMetrics());
@@ -1684,6 +1694,7 @@ public class MainActivity extends Activity {
         final CheckBox followCb = new CheckBox(this);
         final CheckBox gestCb = new CheckBox(this);
         final CheckBox hideNavCb = new CheckBox(this);
+        final CheckBox clockSafeCb = new CheckBox(this);
         final EditText textScaleEdit = new EditText(this);
         final CheckBox dimCb = new CheckBox(this);
         final EditText volLimitEdit = new EditText(this);
@@ -1932,6 +1943,9 @@ public class MainActivity extends Activity {
             imp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { importSettings(); } });
             box.addView(imp);
 
+            clockSafeCb.setText("Keep the clock inside the screen (stops growing at the largest size that fits)");
+            clockSafeCb.setChecked(prefs.getBoolean(PREF_CLOCK_SAFE, false));
+            box.addView(clockSafeCb);
             TextView tsl = new TextView(this);
             tsl.setText("Text size (%) \u2013 also pinch the screen");
             tsl.setPadding(0, dp(8), 0, 0);
@@ -2004,6 +2018,7 @@ public class MainActivity extends Activity {
                             e.putBoolean(PREF_FOLLOWER, followCb.isChecked());
                             e.putBoolean(PREF_GESTURES, gestCb.isChecked());
                             if (Build.VERSION.SDK_INT < 19) e.putBoolean(PREF_HIDE_NAV, hideNavCb.isChecked());
+                            e.putBoolean(PREF_CLOCK_SAFE, clockSafeCb.isChecked());
                             e.putBoolean(PREF_AUTODIM, dimCb.isChecked());
                             e.putInt(PREF_VOL_LIMIT, intOf(volLimitEdit, 1, 100, prefs.getInt(PREF_VOL_LIMIT, 100)));
                             e.putBoolean(PREF_WAKE_ON, wakeCb.isChecked());
