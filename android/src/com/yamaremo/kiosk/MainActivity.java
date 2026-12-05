@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (settingsOpen()) return super.dispatchTouchEvent(e); // no swipes / pinch in settings
+        if (settingsOpen()) { touchSettings(); return super.dispatchTouchEvent(e); } // no swipes / pinch in settings
         int a = e.getActionMasked();
         // two fingers: pinch scales the text; the views stop getting this gesture
         scaleDetector().onTouchEvent(e);
@@ -2178,7 +2178,21 @@ public class MainActivity extends Activity {
 
     boolean settingsOpen() { return settingsScreen != null; }
 
+    static final long SETTINGS_IDLE_MS = 5 * 60 * 1000;
+    /** Nothing touched in settings for 5 minutes: back to the live screen (unsaved changes are dropped). */
+    final Runnable settingsIdle = new Runnable() { public void run() {
+        if (!settingsOpen()) return;
+        closeSettings();
+        Diag.log("SETTINGS", "closed after 5 minutes without a touch (not saved)");
+    } };
+
+    void touchSettings() {
+        ui.removeCallbacks(settingsIdle);
+        if (settingsOpen()) ui.postDelayed(settingsIdle, SETTINGS_IDLE_MS);
+    }
+
     void closeSettings() {
+        ui.removeCallbacks(settingsIdle);
         if (settingsScreen == null) return;
         android.view.inputmethod.InputMethodManager imm =
                 (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -2287,6 +2301,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         items.get(0).performClick();
         holder.requestFocus();
+        touchSettings(); // start the 5-minute idle timer
     }
 
     Runnable settingsSave;

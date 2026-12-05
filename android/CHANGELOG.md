@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.58 (versionCode 71)
+- Settings close by themselves after 5 minutes without a touch and the live screen returns. Unsaved
+  changes are dropped (like Cancel); ✕ or Back still save. Every touch restarts the 5 minutes.
+
 ## 1.57 (versionCode 70)
 - Clock without safe limits: it scales with the text size all the way to 400 % (100 % = 70 % of the
   largest size that fits), even beyond the screen; an oversized clock stays centred and is cut at
