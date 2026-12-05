@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.59 (versionCode 73)
+- Settings → General starts with the update controls: "Check for updates now" on top, then the
+  update URL field; the speaker IP and the rest follow below.
+
 ## 1.58.1 (versionCode 72)
 - Fix: with a large clock the line under it (now playing / date) was cut at the bottom. When clock
   and line don't fit, the gap first shrinks to a small minimum, then the clock moves up into the

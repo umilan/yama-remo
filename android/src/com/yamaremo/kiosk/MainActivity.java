@@ -1768,11 +1768,13 @@ public class MainActivity extends Activity {
 
             TextView l3 = new TextView(this);
             l3.setText("Update URL (version.json) \u2013 leave empty for automatic");
+            l3.setTag("update");
             box.addView(l3);
             updateUrlEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
             updateUrlEdit.setSingleLine(true);
             updateUrlEdit.setText(updateUrl());
             updateUrlEdit.setHint("Automatic (jsDelivr, GitHub)");
+            updateUrlEdit.setTag("update");
             box.addView(updateUrlEdit);
             android.widget.Button chk = new android.widget.Button(this);
             chk.setText("Check for updates now  (installed: " + versionName() + ")");
@@ -1782,6 +1784,7 @@ public class MainActivity extends Activity {
                     checkForUpdates(true, (android.widget.Button) v);
                 }
             });
+            chk.setTag("update");
             box.addView(chk);
 
             TextView adv = new TextView(this);
@@ -2090,6 +2093,13 @@ public class MainActivity extends Activity {
                         closeSettings();
                     }
                 };
+        // the update controls go first in General: "Check for updates" on top, then the URL field
+        java.util.List<View> upd = new java.util.ArrayList<View>();
+        for (int i = 0; i < box.getChildCount(); i++) if ("update".equals(box.getChildAt(i).getTag())) upd.add(box.getChildAt(i));
+        for (View v : upd) box.removeView(v);
+        int at = 0;
+        for (View v : upd) if (v instanceof android.widget.Button) box.addView(v, at++);
+        for (View v : upd) if (!(v instanceof android.widget.Button)) box.addView(v, at++);
         openSettingsScreen(box, admin, saveAction);
     }
 
