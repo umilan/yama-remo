@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.54 (versionCode 65)
+- Double-tap the song area: clock view on the playing screen. The big time replaces the song rows and
+  the date row shows the now-playing info ("Song – Artist", or messages like Muted / Volume 34).
+  Double-tap again for the song view; the choice is remembered. Single tap still shows/hides the
+  action row; tabs, action row and volume stay.
+- Double-tap no longer resets the text size (use pinch or Settings → Advanced → Reset to 100 %).
+
 ## 1.53 (versionCode 64)
 - Settings are a full-screen page in the app's style instead of a system dialog: black background,
   a sidebar with the sections (General, Advanced, Room light, Wake-up radio, Auto-off at night,

@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     static final String PREF_OFF_ON = "autooff_on";
     static final String PREF_OFF_MIN = "autooff_minute";      // minutes after midnight
     static final String PREF_OFF_LAST = "autooff_last";       // yyyymmdd of the last auto-off
+    static final String PREF_PLAYING_CLOCK = "playing_clock"; // playing screen shows the clock (double tap)
     static final String PREF_ART_LEVEL = "art_level";        // its visibility, %
     static final String PREF_DIM_CAMERA = "autodim_camera";
     static final String PREF_NIGHT_LUX = "night_lux";        // light sensor: night below this many lux
@@ -605,8 +606,16 @@ public class MainActivity extends Activity {
         final android.view.GestureDetector gd = new android.view.GestureDetector(this,
                 new android.view.GestureDetector.SimpleOnGestureListener() {
                     @Override public boolean onDown(android.view.MotionEvent e) { return true; }
-                    @Override public boolean onDoubleTap(android.view.MotionEvent e) { showSettings(true); return true; }
-                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { toggleChrome(); return true; }
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (clockShown) showSettings(true);   // speaker off: settings
+                        else togglePlayingClock();            // playing: back to the song view
+                        return true;
+                    }
+                    @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                        if (clockShown) toggleChrome();
+                        else { poll(); if (transportAwake) hideTransportNow(); else wakeTransport(); }
+                        return true;
+                    }
                 });
         clockBox.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View v, android.view.MotionEvent e) { return gd.onTouchEvent(e); }
@@ -791,7 +800,7 @@ public class MainActivity extends Activity {
                 && Math.abs(e.getX() - lastTapX) < dp(40) && Math.abs(e.getY() - lastTapY) < dp(40)) {
             ui.removeCallbacks(pendingTap);
             pendingTap = null;
-            resetTextScale();
+            togglePlayingClock();
             return;
         }
         lastTapAt = now; lastTapX = e.getX(); lastTapY = e.getY();
@@ -1341,23 +1350,57 @@ public class MainActivity extends Activity {
         return scaleDetector;
     }
 
-    void resetTextScale() {
-        setTextScale(1f, true);
-        flashHint = "(double tap)";
-        flash("Text size 100 %", C_TEXT, 1200);
-        flashHint = null;
-    }
-
     /** Height a single-line TextView needs with its current font and size. */
     static float lineHeight(TextView t, boolean withPadding) {
         android.graphics.Paint.FontMetrics fm = t.getPaint().getFontMetrics();
         return withPadding ? fm.bottom - fm.top : fm.descent - fm.ascent;
     }
 
+    // ------------------------------------------------------------------
+    // Playing screen as a clock (double tap): time big, now-playing info in the date row
+    // ------------------------------------------------------------------
+    boolean playingClock() { return prefs.getBoolean(PREF_PLAYING_CLOCK, false); }
+    boolean playingClockShown;
+
+    void togglePlayingClock() {
+        prefs.edit().putBoolean(PREF_PLAYING_CLOCK, !playingClock()).commit();
+        render();
+    }
+
+    /** "Song – Artist" as shown in the song rows (so Muted / Volume messages show here too). */
+    String nowPlayingLine() {
+        String a = trackText.getText().toString(), b = artistText.getText().toString();
+        return b.length() > 0 && !b.equals(a) ? a + "  \u2013  " + b : a;
+    }
+
+    /** Called from render(): on the playing screen, swap the song rows for the clock if chosen. */
+    void applyPlayingClock() {
+        if (clockShown || switching) {
+            if (playingClockShown) dateText.setTextColor(C_TEXT);
+            playingClockShown = false;
+            return;
+        }
+        boolean pc = playingClock();
+        int pv = pc ? View.GONE : View.VISIBLE, cv = pc ? View.VISIBLE : View.GONE;
+        if (playBox.getVisibility() != pv) playBox.setVisibility(pv);
+        if (clockBox.getVisibility() != cv) clockBox.setVisibility(cv);
+        if (pc) {
+            dateText.setText(nowPlayingLine());
+            dateText.setTextColor(trackText.getCurrentTextColor());
+            if (!playingClockShown) { ui.removeCallbacks(clockTick); clockTick.run(); } // start the minute tick
+        } else {
+            dateText.setTextColor(C_TEXT);
+            if (playingClockShown) ui.removeCallbacks(clockTick);
+        }
+        playingClockShown = pc;
+    }
+
     void updateClock() {
         Date now = new Date();
         clockText.setText(android.text.format.DateFormat.getTimeFormat(this).format(now));
-        dateText.setText(new SimpleDateFormat("EEEE, yyyy / MM / dd", Locale.getDefault()).format(now).toUpperCase(Locale.getDefault()));
+        if (clockShown || !playingClock())
+            dateText.setText(new SimpleDateFormat("EEEE, yyyy / MM / dd", Locale.getDefault()).format(now).toUpperCase(Locale.getDefault()));
+        else dateText.setText(nowPlayingLine());
         fitTexts();
     }
 
@@ -1536,6 +1579,7 @@ public class MainActivity extends Activity {
         else if (!everPolled) { ipText.setText("IP " + ip() + " · connecting…"); ipText.setTextColor(C_DIM); }
         else if (!connected) { ipText.setText("IP " + ip() + " · not connected"); ipText.setTextColor(C_RED); }
         else { ipText.setText("IP " + ip()); ipText.setTextColor(C_DIM); }
+        applyPlayingClock();
         if (!updateBusy || pendingUpdate == null) {
             updateText.setText(pendingUpdate != null ? "Update " + pendingUpdate.versionName : "v" + versionName());
             updateText.setTextColor(pendingUpdate != null ? C_AMBER : C_DIM);
@@ -1852,7 +1896,7 @@ public class MainActivity extends Activity {
             box.addView(imp);
 
             TextView tsl = new TextView(this);
-            tsl.setText("Text size (%) \u2013 also pinch the screen; double-tap the song to reset");
+            tsl.setText("Text size (%) \u2013 also pinch the screen");
             tsl.setPadding(0, dp(8), 0, 0);
             box.addView(tsl);
             LinearLayout tsRow = new LinearLayout(this);
