@@ -1378,9 +1378,12 @@ public class MainActivity extends Activity {
         return scaleDetector;
     }
 
-    /** Space between clock and date row: small, reaching into the clock's unused descent (digits have none). */
+    /**
+     * Space between clock and the line under it (date / now playing): one line height of that line.
+     * The clock's descent is empty (digits have none), so it is counted as part of the gap.
+     */
     float dateGap(android.graphics.Paint.FontMetrics clock) {
-        return dp(6) - clock.descent * 0.85f;
+        return lineHeight(dateText, false) - clock.descent * 0.85f;
     }
 
     /** Height a single-line TextView needs with its current font and size. */
