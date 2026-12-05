@@ -1305,19 +1305,16 @@ public class MainActivity extends Activity {
         float k = Fonts.scale;
         fit(trackText, 68 * k, 30 * Math.min(1f, k), w - dp(80));
         fit(artistText, 48 * k, 24 * Math.min(1f, k), w - dp(80));
-        // clock: about three quarters of the width (scaled), limited by the height
-        float px = Math.min(h * 0.62f * k, 400 * getResources().getDisplayMetrics().density);
-        clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
-        fit(clockText, px / getResources().getDisplayMetrics().scaledDensity, 60 * Math.min(1f, k), w * Math.min(0.98f, 0.78f * k));
         // the date doesn't grow above 100 %: the space goes to the clock
         fit(dateText, 46 * Math.min(1f, k), 20 * Math.min(1f, k), w - dp(80));
-        // fonts differ a lot in line height (Rounded Mplus is much taller than Roboto):
-        // shrink the clock until clock + gap + date really fit the height
         float dateH = lineHeight(dateText, true);
-        // digits have no descenders: pull the date row up into the clock's empty descent space
-        // (the gap follows the clock size, see dateGap)
+        // 1. largest clock that fits: 98 % of the width, and clock + gap + date within the height
+        //    (fonts differ a lot in line height, so this is measured, not estimated)
+        float px = Math.min(h, 600 * getResources().getDisplayMetrics().density);
+        clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
+        fit(clockText, px / getResources().getDisplayMetrics().scaledDensity, 20, w * 0.98f);
         px = clockText.getTextSize();
-        float min = dp(60);
+        float min = dp(40);
         android.graphics.Paint p = new android.graphics.Paint(clockText.getPaint());
         while (px > min) {
             p.setTextSize(px);
@@ -1325,6 +1322,8 @@ public class MainActivity extends Activity {
             if ((fm.descent - fm.ascent) + dateGap(fm) + dateH <= h - dp(4)) break;
             px -= 4;
         }
+        // 2. text size picks a share of it: 100 % = 70 % of the largest, full size from about 143 %
+        px = Math.max(min, px * Math.min(1f, 0.7f * k));
         clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
         LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dateText.getLayoutParams();
         int dateMargin = (int) dateGap(clockText.getPaint().getFontMetrics());

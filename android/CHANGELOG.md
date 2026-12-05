@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.56.2 (versionCode 69)
+- Fix: pinching above 100 % didn't make the clock bigger (it already filled the height at 100 %).
+  The clock is now 70 % of the largest size that fits at 100 % text size, grows with the pinch and
+  reaches the full size at about 143 %.
+
 ## 1.56.1 (versionCode 68)
 - The space between the clock and the line under it (now-playing info or date) is one line height
   of that line.
