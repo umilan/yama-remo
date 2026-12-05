@@ -110,7 +110,8 @@ public class Btn extends View {
                 paint.setTextSize(sp(15) * Fonts.scale);
                 paint.setTypeface(Fonts.regular);
                 paint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(label, cx, iy + s / 2 + dp(14) + sp(15) * Fonts.scale * 0.8f, paint);
+                while (paint.getTextSize() > sp(8) && paint.measureText(label) > w - dp(6)) paint.setTextSize(paint.getTextSize() * 0.94f);
+                c.drawText(label, cx, iy + s / 2 + dp(14) + paint.getTextSize() * 0.8f, paint);
             }
             return;
         }
@@ -121,7 +122,8 @@ public class Btn extends View {
         paint.setTextAlign(Paint.Align.CENTER);
         String t = label;
         float max = w - dp(8);
-        while (t.length() > 1 && paint.measureText(t) > max) t = t.substring(0, t.length() - 1);
+        // too wide (big text size, long name): shrink the text to fit instead of cutting it
+        while (paint.getTextSize() > sp(8) && paint.measureText(t) > max) paint.setTextSize(paint.getTextSize() * 0.94f);
         Paint.FontMetrics fm = paint.getFontMetrics();
         c.drawText(t, cx, cy + offsetY - (fm.ascent + fm.descent) / 2f, paint);
     }

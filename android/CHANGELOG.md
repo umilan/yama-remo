@@ -1,5 +1,11 @@
 # Android kiosk app — changelog
 
+## 1.55 (versionCode 66)
+- Less space between the clock and the line under it (date or now-playing): the line moves up into
+  the clock's empty descent space, leaving a small gap; the clock gets that room to grow.
+- Text size up to 400 % (pinch, settings slider and field).
+- Tab and action-row labels shrink to fit instead of being cut ("AirPla", "Optica" at large sizes).
+
 ## 1.54 (versionCode 65)
 - Double-tap the song area: clock view on the playing screen. The big time replaces the song rows and
   the date row shows the now-playing info ("Song – Artist", or messages like Muted / Volume 34).

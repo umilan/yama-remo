@@ -1290,17 +1290,21 @@ public class MainActivity extends Activity {
         // fonts differ a lot in line height (Rounded Mplus is much taller than Roboto):
         // shrink the clock until clock + gap + date really fit the height
         float dateH = lineHeight(dateText, true);
-        float gap = dp(14);
+        // digits have no descenders: pull the date row up into the clock's empty descent space
+        // (the gap follows the clock size, see dateGap)
         px = clockText.getTextSize();
         float min = dp(60);
         android.graphics.Paint p = new android.graphics.Paint(clockText.getPaint());
         while (px > min) {
             p.setTextSize(px);
             android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
-            if ((fm.descent - fm.ascent) + gap + dateH <= h - dp(4)) break;
+            if ((fm.descent - fm.ascent) + dateGap(fm) + dateH <= h - dp(4)) break;
             px -= 4;
         }
         clockText.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
+        LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dateText.getLayoutParams();
+        int dateMargin = (int) dateGap(clockText.getPaint().getFontMetrics());
+        if (dlp.topMargin != dateMargin) { dlp.topMargin = dateMargin; dateText.setLayoutParams(dlp); }
         // same check for the playing screen: song + artist + station rows
         float rows = lineHeight(trackText, true) + lineHeight(artistText, true) + lineHeight(stationText, true) + dp(26);
         if (rows > h) {
@@ -1324,7 +1328,7 @@ public class MainActivity extends Activity {
     }
 
     void setTextScale(float k, boolean save) {
-        Fonts.scale = Math.max(0.6f, Math.min(2.0f, k));
+        Fonts.scale = Math.max(0.6f, Math.min(4.0f, k));
         applyTextScale();
         if (save) prefs.edit().putFloat(PREF_TEXT_SCALE, Fonts.scale).commit();
     }
@@ -1348,6 +1352,11 @@ public class MainActivity extends Activity {
                     }
                 });
         return scaleDetector;
+    }
+
+    /** Space between clock and date row: small, reaching into the clock's unused descent (digits have none). */
+    float dateGap(android.graphics.Paint.FontMetrics clock) {
+        return dp(6) - clock.descent * 0.85f;
     }
 
     /** Height a single-line TextView needs with its current font and size. */
@@ -1904,7 +1913,7 @@ public class MainActivity extends Activity {
             textScaleEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
             textScaleEdit.setSingleLine(true);
             textScaleEdit.setText(String.valueOf(Math.round(Fonts.scale * 100)));
-            tsRow.addView(slider(textScaleEdit, 60, 200), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            tsRow.addView(slider(textScaleEdit, 60, 400), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             tsRow.addView(textScaleEdit, new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
             android.widget.Button tsReset = new android.widget.Button(this);
             tsReset.setText("Reset to 100 %");
@@ -1990,7 +1999,7 @@ public class MainActivity extends Activity {
                             e.putInt(PREF_NIGHT_TEXT, intOf(nightTxEdit, 10, 100, prefs.getInt(PREF_NIGHT_TEXT, 50)));
                             dimChanged = true;
                             try {
-                                int pct = Math.max(60, Math.min(200, Integer.parseInt(textScaleEdit.getText().toString().trim())));
+                                int pct = Math.max(60, Math.min(400, Integer.parseInt(textScaleEdit.getText().toString().trim())));
                                 e.putFloat(PREF_TEXT_SCALE, pct / 100f);
                                 Fonts.scale = pct / 100f;
                                 scaleChanged = true;
