@@ -38,7 +38,8 @@ and `proxy.py` isn't needed.
 
 - Find the speaker on the Wi-Fi; the app follows the speaker to a new IP by itself.
 - Instant updates through the speaker's push events.
-- Night mode from room light (light sensor, or the front camera if there is none).
+- Auto brightness between a minimum and a maximum, following the room light (light sensor, or the
+  front camera if there is none).
 - Wake-up radio and auto-off at night (both off by default), volume limit, settings export/import.
 
 ## Kiosk mode

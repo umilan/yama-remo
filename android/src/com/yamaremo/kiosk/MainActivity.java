@@ -92,6 +92,10 @@ public class MainActivity extends Activity {
     static final String PREF_NIGHT_CAM = "night_cam";        // camera: night below this frame brightness (0-255)
     static final String PREF_NIGHT_BRIGHT = "night_brightness"; // screen backlight at night, %
     static final String PREF_NIGHT_TEXT = "night_text";      // text brightness at night, %
+    // auto brightness: PREF_NIGHT_* = dark end (reading, min brightness, text); these = bright end
+    static final String PREF_DAY_BRIGHT = "day_brightness";  // max screen brightness, %
+    static final String PREF_BRIGHT_LUX = "bright_lux";      // light sensor: full brightness from this many lux
+    static final String PREF_BRIGHT_CAM = "bright_cam";      // camera: full brightness from this frame brightness
 
     /** Follower mode: the speaker's reported state always wins (other apps control it too). */
     boolean follower() { return prefs.getBoolean(PREF_FOLLOWER, true); }
@@ -1725,6 +1729,8 @@ public class MainActivity extends Activity {
         final EditText nightThEdit = new EditText(this);
         final EditText nightBrEdit = new EditText(this);
         final EditText nightTxEdit = new EditText(this);
+        final EditText dayBrEdit = new EditText(this);
+        final EditText brightThEdit = new EditText(this);
         final boolean[] nightSensorSrc = { false };
         final EditText hideSecsEdit = new EditText(this);
         final CheckBox hideOn = new CheckBox(this);
@@ -1822,13 +1828,8 @@ public class MainActivity extends Activity {
                 hideNavCb.setChecked(prefs.getBoolean(PREF_HIDE_NAV, false));
                 box.addView(hideNavCb);
             }
-            TextView roomHdr = new TextView(this);
-            roomHdr.setText("ROOM LIGHT");
-            roomHdr.setTextColor(0xFF33B5E5);
-            roomHdr.setTypeface(Typeface.DEFAULT_BOLD);
-            roomHdr.setPadding(0, dp(18), 0, dp(4));
-            box.addView(roomHdr);
-            dimCb.setText("Dim the screen when the room is dark");
+            box.addView(sectionHeader("BRIGHTNESS"));
+            dimCb.setText("Adjust the screen brightness to the room light");
             dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
             box.addView(dimCb);
             camCb.setText("Use the front camera to measure room light if there is no light sensor "
@@ -1839,20 +1840,33 @@ public class MainActivity extends Activity {
             lightNow.setText(lightText());
             box.addView(lightNow);
             final boolean sensorSrc = AutoDim.SENSOR.equals(autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true)));
+            String unitName = sensorSrc ? "lux" : "camera reading, compare with \"now\" above";
+            TextView minl = new TextView(this);
+            minl.setText("Minimum screen brightness, in a dark room (%)");
+            box.addView(minl);
+            nightBrEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            nightBrEdit.setText(String.valueOf(prefs.getInt(PREF_NIGHT_BRIGHT, 5)));
+            box.addView(sliderRow(nightBrEdit, 1, 100));
+            TextView maxl = new TextView(this);
+            maxl.setText("Maximum screen brightness, in a bright room (%)");
+            box.addView(maxl);
+            dayBrEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            dayBrEdit.setText(String.valueOf(prefs.getInt(PREF_DAY_BRIGHT, 100)));
+            box.addView(sliderRow(dayBrEdit, 1, 100));
             TextView thl = new TextView(this);
-            thl.setText(sensorSrc ? "Night mode below (lux)" : "Night mode below (camera brightness, compare with \"now\" above)");
+            thl.setText("Dark room: minimum brightness at or below (" + unitName + ")");
             box.addView(thl);
             nightThEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
             nightThEdit.setText(String.valueOf(sensorSrc ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40)));
             box.addView(sliderRow(nightThEdit, 0, sensorSrc ? 100 : 255));
-            TextView nbl = new TextView(this);
-            nbl.setText("Screen brightness at night (%)");
-            box.addView(nbl);
-            nightBrEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            nightBrEdit.setText(String.valueOf(prefs.getInt(PREF_NIGHT_BRIGHT, 5)));
-            box.addView(sliderRow(nightBrEdit, 1, 100));
+            TextView bthl = new TextView(this);
+            bthl.setText("Bright room: maximum brightness at or above (" + unitName + ")");
+            box.addView(bthl);
+            brightThEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            brightThEdit.setText(String.valueOf(sensorSrc ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150)));
+            box.addView(sliderRow(brightThEdit, 1, sensorSrc ? 2000 : 255));
             TextView ntl = new TextView(this);
-            ntl.setText("Text brightness at night (%)");
+            ntl.setText("Text brightness in a dark room (%) \u2013 rises to 100 % in a bright room");
             box.addView(ntl);
             nightTxEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
             nightTxEdit.setText(String.valueOf(prefs.getInt(PREF_NIGHT_TEXT, 50)));
@@ -2056,6 +2070,9 @@ public class MainActivity extends Activity {
                             e.putInt(nightSensorSrc[0] ? PREF_NIGHT_LUX : PREF_NIGHT_CAM, intOf(nightThEdit, 0, nightSensorSrc[0] ? 1000 : 255,
                                     nightSensorSrc[0] ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40)));
                             e.putInt(PREF_NIGHT_BRIGHT, intOf(nightBrEdit, 1, 100, prefs.getInt(PREF_NIGHT_BRIGHT, 5)));
+                            e.putInt(PREF_DAY_BRIGHT, intOf(dayBrEdit, 1, 100, prefs.getInt(PREF_DAY_BRIGHT, 100)));
+                            e.putInt(nightSensorSrc[0] ? PREF_BRIGHT_LUX : PREF_BRIGHT_CAM, intOf(brightThEdit, 1, nightSensorSrc[0] ? 100000 : 255,
+                                    nightSensorSrc[0] ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150)));
                             e.putInt(PREF_NIGHT_TEXT, intOf(nightTxEdit, 10, 100, prefs.getInt(PREF_NIGHT_TEXT, 50)));
                             dimChanged = true;
                             try {
@@ -2084,7 +2101,7 @@ public class MainActivity extends Activity {
                         applyScreenOn();
                         applyLayoutPrefs();
                         if (scaleChanged) applyTextScale();
-                        if (dimChanged) { startAutoDim(); if (night) applyNight(true); }
+                        if (dimChanged) { lastLevel = -1; startAutoDim(); if (lightValue >= 0) onLight(lightSource, lightValue); }
                         wakeTransport();
                         if (ipChanged) { everPolled = false; connected = false; failStreak = 0; speakerChecked = false; track = ""; artist = ""; input = ""; }
                         render();
@@ -2774,21 +2791,52 @@ public class MainActivity extends Activity {
         if (autoDim == null) return;
         autoDim.stop();
         if (prefs.getBoolean(PREF_AUTODIM, true)) autoDim.start(prefs.getBoolean(PREF_DIM_CAMERA, true));
-        else applyNight(false);
+        else clearAutoBrightness();
     }
 
-    float nightThreshold(String source) {
-        return AutoDim.SENSOR.equals(source) ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40);
+    float smoothedLight = -1, lastLevel = -1;
+
+    /** 0 = dark room, 1 = bright room, from the reading and the two reference points. */
+    float lightLevel(String source, float v) {
+        boolean sensor = AutoDim.SENSOR.equals(source);
+        float dark = sensor ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40);
+        float bright = sensor ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150);
+        return lightLevelOf(sensor, v, dark, bright);
     }
 
     void onLight(String source, float value) {
         lightSource = source;
         lightValue = value;
         if (!prefs.getBoolean(PREF_AUTODIM, true)) return;
-        float th = nightThreshold(source);
-        // hysteresis, so it doesn't flicker around the threshold
-        if (!night && value < th) applyNight(true);
-        else if (night && value > th * 1.3f + 3) applyNight(false);
+        // smooth the sensor (it reports often and jumps), the camera is read once a minute anyway
+        smoothedLight = AutoDim.SENSOR.equals(source) && smoothedLight >= 0 ? smoothedLight * 0.7f + value * 0.3f : value;
+        float f = lightLevel(source, smoothedLight);
+        if (lastLevel >= 0 && Math.abs(f - lastLevel) < 0.03f) return; // ignore tiny changes (no flicker)
+        applyAutoBrightness(f);
+    }
+
+    /** Screen backlight and text brightness between the dark-room and bright-room settings. */
+    void applyAutoBrightness(float f) {
+        boolean dark = f < 0.1f;
+        if (lastLevel < 0 || dark != night)
+            Diag.log("BRIGHTNESS", "level " + Math.round(f * 100) + " % (" + lightSource + " " + Math.round(lightValue) + ")");
+        night = dark;
+        lastLevel = f;
+        float min = prefs.getInt(PREF_NIGHT_BRIGHT, 5), max = Math.max(min, prefs.getInt(PREF_DAY_BRIGHT, 100));
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = Math.max(0.01f, (min + f * (max - min)) / 100f);
+        getWindow().setAttributes(lp);
+        float textDark = Math.max(0.1f, prefs.getInt(PREF_NIGHT_TEXT, 50) / 100f);
+        if (contentRoot != null) contentRoot.animate().alpha(textDark + f * (1f - textDark)).setDuration(1500);
+    }
+
+    void clearAutoBrightness() {
+        night = false;
+        lastLevel = -1;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; // system brightness
+        getWindow().setAttributes(lp);
+        if (contentRoot != null) contentRoot.animate().alpha(1f).setDuration(1500);
     }
 
     // ------------------------------------------------------------------
@@ -2989,23 +3037,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    void applyNight(boolean on) {
-        if (on != night) Diag.log("NIGHT", (on ? "on" : "off") + " (" + lightSource + " " + Math.round(lightValue) + ")");
-        night = on;
-        WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = on ? Math.max(0.01f, prefs.getInt(PREF_NIGHT_BRIGHT, 5) / 100f)
-                : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-        getWindow().setAttributes(lp);
-        if (contentRoot != null)
-            contentRoot.animate().alpha(on ? Math.max(0.1f, prefs.getInt(PREF_NIGHT_TEXT, 50) / 100f) : 1f).setDuration(1500);
-    }
 
     String lightText() {
         String src = autoDim == null ? null : autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true));
         if (src == null) return "Room light: no light sensor" + (prefs.getBoolean(PREF_DIM_CAMERA, true) ? " and no usable camera" : " (camera not allowed)");
         String unit = AutoDim.SENSOR.equals(src) ? " lux" : " (camera brightness 0\u2013255)";
         return "Room light from the " + src + ": now " + (lightValue < 0 || !src.equals(lightSource) ? "\u2013" : String.valueOf(Math.round(lightValue)))
-                + unit + (night ? " \u2013 night mode on" : "");
+                + unit + (lastLevel >= 0 && prefs.getBoolean(PREF_AUTODIM, true)
+                        ? " \u2192 screen " + Math.round(prefs.getInt(PREF_NIGHT_BRIGHT, 5) + lastLevel
+                          * (Math.max(prefs.getInt(PREF_NIGHT_BRIGHT, 5), prefs.getInt(PREF_DAY_BRIGHT, 100)) - prefs.getInt(PREF_NIGHT_BRIGHT, 5))) + " %"
+                        : "");
     }
 
     int failLimit() { return Math.max(1, prefs.getInt(PREF_FAIL_LIMIT, 3)); }

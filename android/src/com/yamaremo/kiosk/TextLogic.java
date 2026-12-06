@@ -90,4 +90,16 @@ final class TextLogic {
         for (String id : csv.split(",")) if (id.length() > 0) sb.append(sb.length() > 0 ? ", " : "").append(tabLabel(id));
         return sb.toString();
     }
+
+    /**
+     * Room light as 0 (dark room) .. 1 (bright room) between two reference readings.
+     * Light-sensor lux on a log scale (as the eye perceives it), camera readings linearly.
+     */
+    static float lightLevelOf(boolean sensor, float v, float dark, float bright) {
+        if (bright <= dark) bright = dark + 1;
+        float f = sensor
+                ? (float) ((Math.log1p(v) - Math.log1p(dark)) / (Math.log1p(bright) - Math.log1p(dark)))
+                : (v - dark) / (bright - dark);
+        return Math.max(0f, Math.min(1f, f));
+    }
 }

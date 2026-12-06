@@ -63,6 +63,15 @@ public class TextLogicTest {
         eq("tab label unknown", "Some input", tabLabel("some_input"));
         eq("tabs summary", "AirPlay, Radio", tabsSummary("airplay,net_radio"));
 
+        // auto brightness level
+        eq("light camera dark", 0f, lightLevelOf(false, 20, 40, 150));
+        eq("light camera bright", 1f, lightLevelOf(false, 200, 40, 150));
+        eq("light camera middle", 0.5f, lightLevelOf(false, 95, 40, 150));
+        eq("light lux at dark point", 0f, lightLevelOf(true, 5, 5, 300));
+        eq("light lux at bright point", 1f, lightLevelOf(true, 300, 5, 300));
+        eq("light lux log middle", true, Math.abs(lightLevelOf(true, 40, 5, 300) - 0.5f) < 0.05f);
+        eq("light bad points", 1f, lightLevelOf(false, 50, 40, 40));
+
         System.out.println(run + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

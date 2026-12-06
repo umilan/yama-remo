@@ -1,5 +1,15 @@
 # Android kiosk app — changelog
 
+## 1.60 (versionCode 74)
+- Auto brightness replaces night mode: the screen backlight follows the room light continuously
+  between a minimum (dark room, default 5 %) and a maximum (bright room, default 100 %). Two
+  reference readings set where "dark" and "bright" are (light sensor: 5 / 300 lux on a log scale;
+  camera: 40 / 150). Text brightness follows too, from its dark-room value up to 100 %. Readings are
+  smoothed and small changes ignored, so it doesn't flicker. Auto off = system brightness.
+- Settings: the room-light controls are now their own sidebar section, "Brightness" (they were
+  inside Advanced), with sliders for min and max brightness and both reference readings, and the
+  live reading with the resulting brightness.
+
 ## 1.59 (versionCode 73)
 - Settings → General starts with the update controls: "Check for updates now" on top, then the
   update URL field; the speaker IP and the rest follow below.
