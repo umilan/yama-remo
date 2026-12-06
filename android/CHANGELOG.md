@@ -1,5 +1,13 @@
 # Android kiosk app — changelog
 
+## 1.61 (versionCode 75)
+- Settings → Brightness: the five sliders are replaced by a square curve chart, like curves in image
+  editors. X = room light (dark → full light; light-sensor lux on a log scale), Y = screen brightness
+  (1–100 %). Drag the left point (dark room) and the right point (full light); the line between them
+  is the brightness curve, flat beyond the points. A grey line and dot show the room light now, live.
+  The values are shown under the chart.
+- The separate text dimming is gone: text stays fully bright, only the screen brightness changes.
+
 ## 1.60 (versionCode 74)
 - Auto brightness replaces night mode: the screen backlight follows the room light continuously
   between a minimum (dark room, default 5 %) and a maximum (bright room, default 100 %). Two

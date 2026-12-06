@@ -1726,11 +1726,7 @@ public class MainActivity extends Activity {
         final String[] wakeStation = { String.valueOf(prefs.getInt(PREF_WAKE_PRESET, 0)),
                 prefs.getString(PREF_WAKE_PRESET_NAME, "Last played station") };
         final CheckBox camCb = new CheckBox(this);
-        final EditText nightThEdit = new EditText(this);
-        final EditText nightBrEdit = new EditText(this);
-        final EditText nightTxEdit = new EditText(this);
-        final EditText dayBrEdit = new EditText(this);
-        final EditText brightThEdit = new EditText(this);
+        final BrightnessCurve[] curveHolder = { null };
         final boolean[] nightSensorSrc = { false };
         final EditText hideSecsEdit = new EditText(this);
         final CheckBox hideOn = new CheckBox(this);
@@ -1840,37 +1836,25 @@ public class MainActivity extends Activity {
             lightNow.setText(lightText());
             box.addView(lightNow);
             final boolean sensorSrc = AutoDim.SENSOR.equals(autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true)));
-            String unitName = sensorSrc ? "lux" : "camera reading, compare with \"now\" above";
-            TextView minl = new TextView(this);
-            minl.setText("Minimum screen brightness, in a dark room (%)");
-            box.addView(minl);
-            nightBrEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            nightBrEdit.setText(String.valueOf(prefs.getInt(PREF_NIGHT_BRIGHT, 5)));
-            box.addView(sliderRow(nightBrEdit, 1, 100));
-            TextView maxl = new TextView(this);
-            maxl.setText("Maximum screen brightness, in a bright room (%)");
-            box.addView(maxl);
-            dayBrEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            dayBrEdit.setText(String.valueOf(prefs.getInt(PREF_DAY_BRIGHT, 100)));
-            box.addView(sliderRow(dayBrEdit, 1, 100));
-            TextView thl = new TextView(this);
-            thl.setText("Dark room: minimum brightness at or below (" + unitName + ")");
-            box.addView(thl);
-            nightThEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            nightThEdit.setText(String.valueOf(sensorSrc ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40)));
-            box.addView(sliderRow(nightThEdit, 0, sensorSrc ? 100 : 255));
-            TextView bthl = new TextView(this);
-            bthl.setText("Bright room: maximum brightness at or above (" + unitName + ")");
-            box.addView(bthl);
-            brightThEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            brightThEdit.setText(String.valueOf(sensorSrc ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150)));
-            box.addView(sliderRow(brightThEdit, 1, sensorSrc ? 2000 : 255));
-            TextView ntl = new TextView(this);
-            ntl.setText("Text brightness in a dark room (%) \u2013 rises to 100 % in a bright room");
-            box.addView(ntl);
-            nightTxEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            nightTxEdit.setText(String.valueOf(prefs.getInt(PREF_NIGHT_TEXT, 50)));
-            box.addView(sliderRow(nightTxEdit, 10, 100));
+            TextView cl = new TextView(this);
+            cl.setText("Drag the two points: left = dark room, right = full light; higher = brighter screen. "
+                    + "The grey line is the room light now.");
+            box.addView(cl);
+            final BrightnessCurve curve = new BrightnessCurve(this);
+            curve.logX = sensorSrc;
+            curve.xMax = sensorSrc ? 2000 : 255;
+            curve.x1 = sensorSrc ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40);
+            curve.x2 = sensorSrc ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150);
+            curve.y1 = prefs.getInt(PREF_NIGHT_BRIGHT, 5);
+            curve.y2 = prefs.getInt(PREF_DAY_BRIGHT, 100);
+            curve.now = lightValue;
+            final TextView curveInfo = new TextView(this);
+            curve.listener = new BrightnessCurve.Listener() { public void onChange() { curveInfo.setText(curveText(curve)); } };
+            curveInfo.setText(curveText(curve));
+            box.addView(curve, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.addView(curveInfo);
+            brightnessCurve = curve;
+            curveHolder[0] = curve;
             nightSensorSrc[0] = sensorSrc;
 
             TextView vlh = new TextView(this);
@@ -2067,13 +2051,13 @@ public class MainActivity extends Activity {
                             e.putInt(PREF_WAKE_RAMP, intOf(wakeRampEdit, 0, 15, prefs.getInt(PREF_WAKE_RAMP, 3)));
                             if (wakeCb.isChecked() && wakeMin[0] != prefs.getInt(PREF_WAKE_MIN, -1)) e.remove(PREF_WAKE_LAST); // new time: may fire today
                             e.putBoolean(PREF_DIM_CAMERA, camCb.isChecked());
-                            e.putInt(nightSensorSrc[0] ? PREF_NIGHT_LUX : PREF_NIGHT_CAM, intOf(nightThEdit, 0, nightSensorSrc[0] ? 1000 : 255,
-                                    nightSensorSrc[0] ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40)));
-                            e.putInt(PREF_NIGHT_BRIGHT, intOf(nightBrEdit, 1, 100, prefs.getInt(PREF_NIGHT_BRIGHT, 5)));
-                            e.putInt(PREF_DAY_BRIGHT, intOf(dayBrEdit, 1, 100, prefs.getInt(PREF_DAY_BRIGHT, 100)));
-                            e.putInt(nightSensorSrc[0] ? PREF_BRIGHT_LUX : PREF_BRIGHT_CAM, intOf(brightThEdit, 1, nightSensorSrc[0] ? 100000 : 255,
-                                    nightSensorSrc[0] ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150)));
-                            e.putInt(PREF_NIGHT_TEXT, intOf(nightTxEdit, 10, 100, prefs.getInt(PREF_NIGHT_TEXT, 50)));
+                            BrightnessCurve bc = curveHolder[0];
+                            if (bc != null) {
+                                e.putInt(nightSensorSrc[0] ? PREF_NIGHT_LUX : PREF_NIGHT_CAM, Math.round(bc.x1));
+                                e.putInt(nightSensorSrc[0] ? PREF_BRIGHT_LUX : PREF_BRIGHT_CAM, Math.round(bc.x2));
+                                e.putInt(PREF_NIGHT_BRIGHT, Math.round(bc.y1));
+                                e.putInt(PREF_DAY_BRIGHT, Math.round(bc.y2));
+                            }
                             dimChanged = true;
                             try {
                                 int pct = Math.max(60, Math.min(400, Integer.parseInt(textScaleEdit.getText().toString().trim())));
@@ -2234,6 +2218,7 @@ public class MainActivity extends Activity {
 
     void closeSettings() {
         ui.removeCallbacks(settingsIdle);
+        brightnessCurve = null;
         if (settingsScreen == null) return;
         android.view.inputmethod.InputMethodManager imm =
                 (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -2795,6 +2780,14 @@ public class MainActivity extends Activity {
     }
 
     float smoothedLight = -1, lastLevel = -1;
+    BrightnessCurve brightnessCurve; // the chart in open settings, for the live room-light marker
+
+    String curveText(BrightnessCurve c) {
+        String u = c.logX ? " lux" : "";
+        return "Dark room: " + Math.round(c.x1) + u + " \u2192 " + Math.round(c.y1) + " %     Full light: "
+                + Math.round(c.x2) + u + " \u2192 " + Math.round(c.y2) + " %"
+                + (c.now >= 0 ? "     Now: " + Math.round(c.now) + u + " \u2192 " + Math.round(c.valueAt(c.now)) + " %" : "");
+    }
 
     /** 0 = dark room, 1 = bright room, from the reading and the two reference points. */
     float lightLevel(String source, float v) {
@@ -2807,6 +2800,7 @@ public class MainActivity extends Activity {
     void onLight(String source, float value) {
         lightSource = source;
         lightValue = value;
+        if (brightnessCurve != null && settingsOpen()) { brightnessCurve.now = value; brightnessCurve.invalidate(); }
         if (!prefs.getBoolean(PREF_AUTODIM, true)) return;
         // smooth the sensor (it reports often and jumps), the camera is read once a minute anyway
         smoothedLight = AutoDim.SENSOR.equals(source) && smoothedLight >= 0 ? smoothedLight * 0.7f + value * 0.3f : value;
@@ -2826,8 +2820,7 @@ public class MainActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = Math.max(0.01f, (min + f * (max - min)) / 100f);
         getWindow().setAttributes(lp);
-        float textDark = Math.max(0.1f, prefs.getInt(PREF_NIGHT_TEXT, 50) / 100f);
-        if (contentRoot != null) contentRoot.animate().alpha(textDark + f * (1f - textDark)).setDuration(1500);
+        if (contentRoot != null && contentRoot.getAlpha() != 1f) contentRoot.animate().alpha(1f).setDuration(1500);
     }
 
     void clearAutoBrightness() {
