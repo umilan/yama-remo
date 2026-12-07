@@ -1,5 +1,14 @@
 # Android kiosk app — changelog
 
+## 1.64 (versionCode 78)
+- Settings → Brightness: a Test button beside the chart. For 60 s the app reads the room light several
+  times a second (the camera stays on, exposure locked after it settles), shows the live value and the
+  resulting screen %, moves the grey line, and the screen follows the curve as currently dragged
+  (unsaved). Works for the light sensor and the camera; stops on tap, after 60 s or when Settings close.
+- Clear two-way switch "Measure the room light with: Light sensor | Front camera"; an option the tablet
+  doesn't have is greyed out. Each source keeps its own points on the chart.
+- The Brightness page holds only brightness; the volume limit moved to a new "Volume" page.
+
 ## 1.63 (versionCode 77)
 - New Settings section "Sleep": switches the speaker off after a set time (default 60 min, 15–240)
   without activity, then shows the plain clock (tabs and footer hidden).

@@ -11,7 +11,6 @@ import android.hardware.SensorManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 
-import java.util.List;
 
 /**
  * Measures room light: the light sensor (lux) if the tablet has one, otherwise the average
@@ -40,27 +39,42 @@ class AutoDim implements SensorEventListener {
         light = sm != null ? sm.getDefaultSensor(Sensor.TYPE_LIGHT) : null;
     }
 
-    /** Which source start() will use: SENSOR, CAMERA or null (none available / camera not allowed). */
-    String source(boolean allowCamera) {
-        if (light != null) return SENSOR;
-        if (allowCamera && Camera.getNumberOfCameras() > 0
-                && ctx.getPackageManager().checkPermission(android.Manifest.permission.CAMERA, ctx.getPackageName())
-                   == PackageManager.PERMISSION_GRANTED) return CAMERA;
-        return null;
+    boolean hasSensor() { return light != null; }
+
+    boolean hasCamera() {
+        try {
+            return Camera.getNumberOfCameras() > 0
+                    && ctx.getPackageManager().checkPermission(android.Manifest.permission.CAMERA, ctx.getPackageName())
+                       == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) { return false; }
     }
 
-    void start(boolean allowCamera) {
+    /** The source to use for a choice ("sensor" or "camera"), or null if the tablet doesn't have it. */
+    String source(String choice) {
+        if ("camera".equals(choice)) return hasCamera() ? CAMERA : null;
+        return hasSensor() ? SENSOR : null;
+    }
+
+    private boolean live;
+    private long lastLive;
+
+    /**
+     * Starts measuring. live = test mode: readings several times a second (the camera stays on,
+     * with its exposure locked once it has settled, so a flashlight shows up as a clear jump).
+     */
+    void start(String choice, boolean live) {
         stop();
-        String src = source(allowCamera);
+        String src = source(choice);
         if (src == null) return;
         running = true;
+        this.live = live;
         if (SENSOR.equals(src)) {
-            sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL);
+            sm.registerListener(this, light, live ? SensorManager.SENSOR_DELAY_UI : SensorManager.SENSOR_DELAY_NORMAL);
         } else {
             camThread = new HandlerThread("yamaremo-light");
             camThread.start();
             cam = new Handler(camThread.getLooper());
-            cam.postDelayed(measure, 2000);
+            cam.postDelayed(live ? liveMeasure : measure, live ? 400 : 2000); // let a previous camera close first
         }
     }
 
@@ -85,25 +99,78 @@ class AutoDim implements SensorEventListener {
 
     public void onAccuracyChanged(Sensor s, int a) { }
 
+    /** Opens the front camera with its smallest preview size (camera thread). */
+    private Camera openSmall() throws Exception {
+        int id = 0;
+        Camera.CameraInfo ci = new Camera.CameraInfo();
+        for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
+            Camera.getCameraInfo(i, ci);
+            if (ci.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) { id = i; break; }
+        }
+        Camera c = Camera.open(id);
+        openCam = c;
+        Camera.Parameters p = c.getParameters();
+        Camera.Size small = null;
+        for (Camera.Size s : p.getSupportedPreviewSizes()) if (small == null || s.width * s.height < small.width * small.height) small = s;
+        if (small != null) p.setPreviewSize(small.width, small.height);
+        c.setParameters(p);
+        return c;
+    }
+
+    private static float mean(byte[] data, Camera.Size size) {
+        long sum = 0; int n = 0;
+        int lumaBytes = Math.min(data.length, size.width * size.height);
+        for (int i = 0; i < lumaBytes; i += 7) { sum += data[i] & 0xff; n++; }
+        return n > 0 ? (float) sum / n : 0;
+    }
+
+    private int liveTries;
+
+    /** Test mode: camera stays on, a reading every 0.3 s. */
+    private final Runnable liveMeasure = new Runnable() {
+        public void run() {
+            if (!running) return;
+            try {
+                final Camera c = openSmall();
+                final Camera.Size size = c.getParameters().getPreviewSize();
+                final SurfaceTexture tex = new SurfaceTexture(10);
+                c.setPreviewTexture(tex);
+                c.setPreviewCallback(new Camera.PreviewCallback() {
+                    int frames;
+                    public void onPreviewFrame(byte[] data, Camera camera) {
+                        frames++;
+                        if (frames < 12) return; // let auto-exposure settle
+                        if (frames == 12) {
+                            try { // lock exposure: from now on more light = brighter frame
+                                Camera.Parameters p = camera.getParameters();
+                                if (p.isAutoExposureLockSupported()) p.setAutoExposureLock(true);
+                                if (p.isAutoWhiteBalanceLockSupported()) p.setAutoWhiteBalanceLock(true);
+                                camera.setParameters(p);
+                            } catch (Exception ignored) { }
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastLive < 300) return;
+                        lastLive = now;
+                        final float m = mean(data, size);
+                        main.post(new Runnable() { public void run() { if (running) listener.onReading(CAMERA, m); } });
+                    }
+                });
+                c.startPreview();
+                liveTries = 0;
+            } catch (Exception e) {
+                releaseCamera(); // probably still closing from the last reading: try again shortly
+                Handler h = cam;
+                if (running && h != null && ++liveTries < 10) h.postDelayed(this, 500);
+            }
+        }
+    };
+
     /** Runs on the camera thread: open, let auto-exposure settle a few frames, average Y, release. */
     private final Runnable measure = new Runnable() {
         public void run() {
             if (!running) return;
             try {
-                int id = 0;
-                Camera.CameraInfo ci = new Camera.CameraInfo();
-                for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
-                    Camera.getCameraInfo(i, ci);
-                    if (ci.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) { id = i; break; }
-                }
-                final Camera c = Camera.open(id);
-                openCam = c;
-                Camera.Parameters p = c.getParameters();
-                Camera.Size small = null;
-                List<Camera.Size> sizes = p.getSupportedPreviewSizes();
-                for (Camera.Size s : sizes) if (small == null || s.width * s.height < small.width * small.height) small = s;
-                if (small != null) p.setPreviewSize(small.width, small.height);
-                c.setParameters(p);
+                final Camera c = openSmall();
                 final Camera.Size size = c.getParameters().getPreviewSize();
                 final SurfaceTexture tex = new SurfaceTexture(10);
                 c.setPreviewTexture(tex);
@@ -111,10 +178,7 @@ class AutoDim implements SensorEventListener {
                     int frames;
                     public void onPreviewFrame(byte[] data, Camera camera) {
                         if (++frames < 15) return; // give auto-exposure ~1 s
-                        long sum = 0; int n = 0;
-                        int lumaBytes = Math.min(data.length, size.width * size.height);
-                        for (int i = 0; i < lumaBytes; i += 7) { sum += data[i] & 0xff; n++; }
-                        final float mean = n > 0 ? (float) sum / n : 0;
+                        final float mean = mean(data, size);
                         releaseCamera();
                         tex.release();
                         main.post(new Runnable() { public void run() { listener.onReading(CAMERA, mean); } });

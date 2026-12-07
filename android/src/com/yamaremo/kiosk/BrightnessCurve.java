@@ -35,7 +35,8 @@ public class BrightnessCurve extends View {
     protected void onMeasure(int wSpec, int hSpec) {
         int w = MeasureSpec.getSize(wSpec);
         int side = (int) Math.min(w, d(420));
-        setMeasuredDimension(w, side); // square chart, centred in the available width
+        // square chart; centred when given a fixed width, otherwise just the square (e.g. beside the test panel)
+        setMeasuredDimension(MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY ? w : side, side);
     }
 
     // reading <-> 0..1

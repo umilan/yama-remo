@@ -89,7 +89,8 @@ public class MainActivity extends Activity {
     static final String PREF_SLEEP_ON = "sleep_on";           // speaker off after inactivity
     static final String PREF_SLEEP_MIN = "sleep_minutes";
     static final String PREF_ART_LEVEL = "art_level";        // its visibility, %
-    static final String PREF_DIM_CAMERA = "autodim_camera";
+    static final String PREF_DIM_CAMERA = "autodim_camera"; // old (≤1.63): camera allowed
+    static final String PREF_DIM_SOURCE = "autodim_source"; // "sensor" or "camera"
     static final String PREF_NIGHT_LUX = "night_lux";        // light sensor: night below this many lux
     static final String PREF_NIGHT_CAM = "night_cam";        // camera: night below this frame brightness (0-255)
     static final String PREF_NIGHT_BRIGHT = "night_brightness"; // screen backlight at night, %
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
         super.onPause();
         resumed = false;
         if (autoDim != null) autoDim.stop();
+        if (dimTest) { dimTest = false; ui.removeCallbacks(testTick); if (testBtn != null) testBtn.setText("Test"); }
         try { if (wifiLock != null) wifiLock.release(); } catch (Exception ignored) { }
         ui.removeCallbacks(pollLoop);
         ui.removeCallbacks(clockTick);
@@ -1731,9 +1733,11 @@ public class MainActivity extends Activity {
         final int[] wakeMin = { prefs.getInt(PREF_WAKE_MIN, 7 * 60) };
         final String[] wakeStation = { String.valueOf(prefs.getInt(PREF_WAKE_PRESET, 0)),
                 prefs.getString(PREF_WAKE_PRESET_NAME, "Last played station") };
-        final CheckBox camCb = new CheckBox(this);
         final BrightnessCurve[] curveHolder = { null };
-        final boolean[] nightSensorSrc = { false };
+        final String[] dimSrc = { dimSource() };
+        // reference points per source: dark lux, bright lux, dark camera, bright camera
+        final int[] dimPts = { prefs.getInt(PREF_NIGHT_LUX, 5), prefs.getInt(PREF_BRIGHT_LUX, 300),
+                prefs.getInt(PREF_NIGHT_CAM, 40), prefs.getInt(PREF_BRIGHT_CAM, 150) };
         final EditText hideSecsEdit = new EditText(this);
         final CheckBox hideOn = new CheckBox(this);
         final EditText failLimitEdit = new EditText(this);
@@ -1831,42 +1835,119 @@ public class MainActivity extends Activity {
                 box.addView(hideNavCb);
             }
             box.addView(sectionHeader("BRIGHTNESS"));
-            // 1. the chart, right under the page title
-            final boolean sensorSrc = AutoDim.SENSOR.equals(autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true)));
+            // 1. the chart, right under the page title, with the test panel beside it
             final BrightnessCurve curve = new BrightnessCurve(this);
-            curve.logX = sensorSrc;
-            curve.xMax = sensorSrc ? 2000 : 255;
-            curve.x1 = sensorSrc ? prefs.getInt(PREF_NIGHT_LUX, 5) : prefs.getInt(PREF_NIGHT_CAM, 40);
-            curve.x2 = sensorSrc ? prefs.getInt(PREF_BRIGHT_LUX, 300) : prefs.getInt(PREF_BRIGHT_CAM, 150);
             curve.y1 = prefs.getInt(PREF_NIGHT_BRIGHT, 5);
             curve.y2 = prefs.getInt(PREF_DAY_BRIGHT, 100);
-            curve.now = lightValue;
             final TextView curveInfo = new TextView(this);
             curve.listener = new BrightnessCurve.Listener() { public void onChange() { curveInfo.setText(curveText(curve)); } };
-            curveInfo.setText(curveText(curve));
-            box.addView(curve, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            box.addView(curveInfo);
             brightnessCurve = curve;
             curveHolder[0] = curve;
+
+            LinearLayout chartRow = new LinearLayout(this);
+            chartRow.setOrientation(LinearLayout.HORIZONTAL);
+            chartRow.addView(curve, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout side = new LinearLayout(this);
+            side.setOrientation(LinearLayout.VERTICAL);
+            side.setPadding(dp(16), dp(16), 0, 0);
+            final android.widget.Button testB = new android.widget.Button(this);
+            testB.setText("Test");
+            testB.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { if (dimTest) stopDimTest(); else startDimTest(dimSrc[0]); }
+            });
+            side.addView(testB, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            final TextView reading = new TextView(this);
+            reading.setTag("keep");
+            reading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            reading.setTypeface(Fonts.bold);
+            reading.setTextColor(C_TEXT);
+            reading.setPadding(0, dp(18), 0, 0);
+            side.addView(reading);
+            final TextView testHelp = new TextView(this);
+            side.addView(testHelp);
+            chartRow.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            box.addView(chartRow);
+            box.addView(curveInfo);
+            testBtn = testB;
+            testReading = reading;
+
+            // 2. which sensor: a clear two-way switch
+            TextView srcL = new TextView(this);
+            srcL.setText("Measure the room light with");
+            box.addView(srcL);
+            LinearLayout srcRow = new LinearLayout(this);
+            srcRow.setOrientation(LinearLayout.HORIZONTAL);
+            final android.widget.Button[] srcBtns = { new android.widget.Button(this), new android.widget.Button(this) };
+            final String[] srcKeys = { "sensor", "camera" };
+            final boolean[] srcAvail = { autoDim.hasSensor(), autoDim.hasCamera() };
+            final String[] srcNames = { "Light sensor", "Front camera" };
+            final Runnable showSrc = new Runnable() { public void run() {
+                boolean sensor = "sensor".equals(dimSrc[0]);
+                curve.logX = sensor;
+                curve.xMax = sensor ? 2000 : 255;
+                curve.x1 = dimPts[sensor ? 0 : 2];
+                curve.x2 = dimPts[sensor ? 1 : 3];
+                String want = sensor ? AutoDim.SENSOR : AutoDim.CAMERA;
+                curve.now = want.equals(lightSource) ? lightValue : -1;
+                curve.invalidate();
+                curveInfo.setText(curveText(curve));
+                for (int i = 0; i < 2; i++) {
+                    boolean on = srcKeys[i].equals(dimSrc[0]);
+                    srcBtns[i].setText(srcNames[i] + (srcAvail[i] ? "" : "\n(not on this tablet)"));
+                    srcBtns[i].setEnabled(srcAvail[i]);
+                    srcBtns[i].setTextColor(on ? 0xFF000000 : (srcAvail[i] ? C_TEXT : C_DIM));
+                    srcBtns[i].setBackgroundDrawable(roundedBg(on ? C_TEXT : 0xFF2A2A2A));
+                }
+                testHelp.setText(sensor
+                        ? "Tap Test, then shine a flashlight at the light sensor (top edge, near the front camera) "
+                          + "or cover it with a finger. The reading, the grey line and the screen follow live for 60 s."
+                        : "Tap Test, then shine a flashlight into the front camera or cover it with a finger. "
+                          + "The camera stays on during the test and the screen follows live for 60 s.");
+                updateTestReading();
+            } };
+            for (int i = 0; i < 2; i++) {
+                final int k = i;
+                srcBtns[i].setTag("keep");
+                srcBtns[i].setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+                srcBtns[i].setTypeface(Fonts.bold);
+                srcBtns[i].setAllCaps(false);
+                srcBtns[i].setMinHeight(dp(68));
+                srcBtns[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                    if (srcKeys[k].equals(dimSrc[0])) return;
+                    boolean wasSensor = "sensor".equals(dimSrc[0]);
+                    dimPts[wasSensor ? 0 : 2] = Math.round(curve.x1);
+                    dimPts[wasSensor ? 1 : 3] = Math.round(curve.x2);
+                    dimSrc[0] = srcKeys[k];
+                    testSource = dimSrc[0];
+                    if (dimTest) startDimTest(dimSrc[0]); // keep testing with the new source
+                    showSrc.run();
+                } });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i == 1) lp.leftMargin = dp(12);
+                srcRow.addView(srcBtns[i], lp);
+            }
+            LinearLayout.LayoutParams srcLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            srcLp.topMargin = dp(8);
+            box.addView(srcRow, srcLp);
+            TextView srcNote = new TextView(this);
+            srcNote.setText("Camera: one tiny frame per minute, analysed and discarded, never stored. "
+                    + "It reads relative brightness (0\u2013255), so set the points with Test.");
+            box.addView(srcNote);
+            testSource = dimSrc[0];
+            showSrc.run();
+
+            // 3. switch and explanation
+            dimCb.setText("Adjust the screen brightness to the room light");
+            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
+            box.addView(dimCb);
             TextView cl = new TextView(this);
             cl.setText("Drag the two points: left = dark room, right = full light; higher = brighter screen. "
                     + "The grey line is the room light now.");
             box.addView(cl);
-            final TextView lightNow = new TextView(this);
-            lightNow.setText(lightText());
-            box.addView(lightNow);
-            // 2. switches
-            dimCb.setText("Adjust the screen brightness to the room light");
-            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
-            box.addView(dimCb);
-            camCb.setText("Use the front camera to measure room light if there is no light sensor "
-                    + "(one tiny frame per minute, analysed and discarded, never stored)");
-            camCb.setChecked(prefs.getBoolean(PREF_DIM_CAMERA, true));
-            box.addView(camCb);
-            // 3. how it fits with Android's own brightness settings
-            box.addView(infoBox("Android's own brightness settings", brightnessAdvice(sensorSrc)));
-            nightSensorSrc[0] = sensorSrc;
+            // 4. how it fits with Android's own brightness settings
+            box.addView(infoBox("Android's own brightness settings", brightnessAdvice()));
 
+            box.addView(sectionHeader("VOLUME"));
             TextView vlh = new TextView(this);
             vlh.setText("Volume limit (%): the tablet won't set the volume above this");
             vlh.setPadding(0, dp(8), 0, 0);
@@ -2075,11 +2156,16 @@ public class MainActivity extends Activity {
                             e.putInt(PREF_WAKE_VOL, intOf(wakeVolEdit, 1, 100, prefs.getInt(PREF_WAKE_VOL, 25)));
                             e.putInt(PREF_WAKE_RAMP, intOf(wakeRampEdit, 0, 15, prefs.getInt(PREF_WAKE_RAMP, 3)));
                             if (wakeCb.isChecked() && wakeMin[0] != prefs.getInt(PREF_WAKE_MIN, -1)) e.remove(PREF_WAKE_LAST); // new time: may fire today
-                            e.putBoolean(PREF_DIM_CAMERA, camCb.isChecked());
+                            e.putString(PREF_DIM_SOURCE, dimSrc[0]);
                             BrightnessCurve bc = curveHolder[0];
                             if (bc != null) {
-                                e.putInt(nightSensorSrc[0] ? PREF_NIGHT_LUX : PREF_NIGHT_CAM, Math.round(bc.x1));
-                                e.putInt(nightSensorSrc[0] ? PREF_BRIGHT_LUX : PREF_BRIGHT_CAM, Math.round(bc.x2));
+                                boolean sensorPts = "sensor".equals(dimSrc[0]);
+                                dimPts[sensorPts ? 0 : 2] = Math.round(bc.x1);
+                                dimPts[sensorPts ? 1 : 3] = Math.round(bc.x2);
+                                e.putInt(PREF_NIGHT_LUX, dimPts[0]);
+                                e.putInt(PREF_BRIGHT_LUX, dimPts[1]);
+                                e.putInt(PREF_NIGHT_CAM, dimPts[2]);
+                                e.putInt(PREF_BRIGHT_CAM, dimPts[3]);
                                 e.putInt(PREF_NIGHT_BRIGHT, Math.round(bc.y1));
                                 e.putInt(PREF_DAY_BRIGHT, Math.round(bc.y2));
                             }
@@ -2110,6 +2196,7 @@ public class MainActivity extends Activity {
                         applyScreenOn();
                         applyLayoutPrefs();
                         if (scaleChanged) applyTextScale();
+                        if (dimTest) stopDimTest();
                         if (dimChanged) { lastLevel = -1; startAutoDim(); if (lightValue >= 0) onLight(lightSource, lightValue); }
                         wakeTransport();
                         if (ipChanged) { everPolled = false; connected = false; failStreak = 0; speakerChecked = false; track = ""; artist = ""; input = ""; }
@@ -2243,7 +2330,10 @@ public class MainActivity extends Activity {
 
     void closeSettings() {
         ui.removeCallbacks(settingsIdle);
+        if (dimTest) stopDimTest();
         brightnessCurve = null;
+        testReading = null;
+        testBtn = null;
         if (settingsScreen == null) return;
         android.view.inputmethod.InputMethodManager imm =
                 (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
@@ -2802,19 +2892,75 @@ public class MainActivity extends Activity {
     void startAutoDim() {
         if (autoDim == null) return;
         autoDim.stop();
-        if (prefs.getBoolean(PREF_AUTODIM, true)) autoDim.start(prefs.getBoolean(PREF_DIM_CAMERA, true));
+        if (prefs.getBoolean(PREF_AUTODIM, true)) autoDim.start(dimSource(), false);
         else clearAutoBrightness();
     }
 
     float smoothedLight = -1, lastLevel = -1;
     BrightnessCurve brightnessCurve; // the chart in open settings, for the live room-light marker
 
+    /** "sensor" or "camera": the chosen room-light source (default: the sensor if the tablet has one). */
+    String dimSource() {
+        String def = autoDim == null || autoDim.hasSensor() ? "sensor" : "camera";
+        return prefs.getString(PREF_DIM_SOURCE, def);
+    }
+
+    // ---- brightness test: live readings for 60 s, screen follows the (unsaved) curve ----
+    boolean dimTest;
+    String testSource = "sensor";
+    long testEnds;
+    TextView testReading;
+    android.widget.Button testBtn;
+
+    final Runnable testTick = new Runnable() { public void run() {
+        long left = (testEnds - System.currentTimeMillis() + 999) / 1000;
+        if (left <= 0) { stopDimTest(); return; }
+        if (testBtn != null) testBtn.setText("Stop test (" + left + " s)");
+        ui.postDelayed(this, 1000);
+    } };
+
+    void startDimTest(String src) {
+        testSource = src;
+        if (autoDim.source(src) == null) { flash("No " + ("camera".equals(src) ? "camera" : "light sensor") + " on this tablet", C_DIM, 2000); return; }
+        dimTest = true;
+        testEnds = System.currentTimeMillis() + 60000;
+        autoDim.start(src, true);
+        Diag.log("BRIGHTNESS", "test started (" + src + ")");
+        ui.removeCallbacks(testTick);
+        testTick.run();
+        updateTestReading();
+    }
+
+    void stopDimTest() {
+        dimTest = false;
+        ui.removeCallbacks(testTick);
+        if (testBtn != null) testBtn.setText("Test");
+        smoothedLight = -1;
+        lastLevel = -1;
+        startAutoDim(); // back to normal measuring with the saved settings
+        updateTestReading();
+    }
+
+    void updateTestReading() {
+        if (testReading == null) return;
+        boolean sensor = "sensor".equals(testSource);
+        String want = sensor ? AutoDim.SENSOR : AutoDim.CAMERA;
+        BrightnessCurve c = brightnessCurve;
+        if (lightValue < 0 || !want.equals(lightSource)) {
+            testReading.setText(dimTest ? "Waiting for\na reading\u2026" : "Room light:\n\u2013");
+            return;
+        }
+        String v = Math.round(lightValue) + (sensor ? " lux" : " / 255");
+        testReading.setText((dimTest ? "Live: " : "Room light: ") + "\n" + v
+                + (c != null ? "\nScreen " + Math.round(c.valueAt(lightValue)) + " %" : ""));
+    }
+
     /** What to set in the tablet's own settings so they don't clash with auto brightness here. */
-    String brightnessAdvice(boolean sensor) {
+    String brightnessAdvice() {
         return "This tablet (" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ") "
-                + (sensor ? "has a light sensor; the app reads it directly."
-                          : (autoDim.source(true) != null ? "has no light sensor, so the app measures the room with the front camera once a minute."
-                                                          : "has no light sensor and no usable camera, so auto brightness can't work here."))
+                + (autoDim.hasSensor() ? "has a light sensor."
+                          : (autoDim.hasCamera() ? "has no light sensor, so use the front camera (a reading once a minute)."
+                                                 : "has no light sensor and no usable camera, so auto brightness can't work here."))
                 + "\n\n\u2022 While this app is on screen, its brightness overrides Android's own, including Android's "
                 + "automatic brightness, so the two don't fight."
                 + "\n\u2022 Recommended: Android Settings \u2192 Display \u2192 Brightness: untick \u201cAutomatic brightness\u201d and "
@@ -2872,7 +3018,19 @@ public class MainActivity extends Activity {
     void onLight(String source, float value) {
         lightSource = source;
         lightValue = value;
-        if (brightnessCurve != null && settingsOpen()) { brightnessCurve.now = value; brightnessCurve.invalidate(); }
+        BrightnessCurve bc = brightnessCurve;
+        boolean shownSrc = bc != null && settingsOpen() && (AutoDim.SENSOR.equals(source) == "sensor".equals(testSource));
+        if (shownSrc) { bc.now = value; bc.invalidate(); }
+        updateTestReading();
+        if (dimTest) {
+            // test: no smoothing, no thresholds; the screen follows the curve as it is on screen now
+            if (bc != null) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = Math.max(0.01f, bc.valueAt(value) / 100f);
+                getWindow().setAttributes(lp);
+            }
+            return;
+        }
         if (!prefs.getBoolean(PREF_AUTODIM, true)) return;
         // smooth the sensor (it reports often and jumps), the camera is read once a minute anyway
         smoothedLight = AutoDim.SENSOR.equals(source) && smoothedLight >= 0 ? smoothedLight * 0.7f + value * 0.3f : value;
@@ -3132,8 +3290,8 @@ public class MainActivity extends Activity {
 
 
     String lightText() {
-        String src = autoDim == null ? null : autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true));
-        if (src == null) return "Room light: no light sensor" + (prefs.getBoolean(PREF_DIM_CAMERA, true) ? " and no usable camera" : " (camera not allowed)");
+        String src = autoDim == null ? null : autoDim.source(dimSource());
+        if (src == null) return "Room light: the chosen " + ("camera".equals(dimSource()) ? "camera" : "light sensor") + " isn't available";
         String unit = AutoDim.SENSOR.equals(src) ? " lux" : " (camera brightness 0\u2013255)";
         return "Room light from the " + src + ": now " + (lightValue < 0 || !src.equals(lightSource) ? "\u2013" : String.valueOf(Math.round(lightValue)))
                 + unit + (lastLevel >= 0 && prefs.getBoolean(PREF_AUTODIM, true)
