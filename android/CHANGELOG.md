@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.64.1 (versionCode 79)
+- Fix: Test on the Brightness page did nothing visible (and the chart's live room-light line never
+  moved): opening Settings dropped the links to the chart and test controls it had just built.
+- Brightness page fits one screen without scrolling: the chart on the left (sized to the screen), and
+  beside it Auto brightness, the Sensor | Camera switch, Test and the live reading.
+- All explanations moved behind round (i) buttons; values of a point are shown while dragging it.
+
 ## 1.64 (versionCode 78)
 - Settings → Brightness: a Test button beside the chart. For 60 s the app reads the room light several
   times a second (the camera stays on, exposure locked after it settles), shows the live value and the

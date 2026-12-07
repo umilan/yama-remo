@@ -21,6 +21,8 @@ public class BrightnessCurve extends View {
     float xMax = 255;    // right edge of the chart, in reading units
     float x1, y1, x2, y2; // the two points: reading, brightness %
     float now = -1;      // current reading, -1 = unknown
+    int maxSide = 0;     // largest square in px (0 = 420 dp), so the page fits without scrolling
+    String unit = "";    // shown next to the point values
     Listener listener;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -34,7 +36,7 @@ public class BrightnessCurve extends View {
     @Override
     protected void onMeasure(int wSpec, int hSpec) {
         int w = MeasureSpec.getSize(wSpec);
-        int side = (int) Math.min(w, d(420));
+        int side = (int) Math.min(w, maxSide > 0 ? maxSide : d(420));
         // square chart; centred when given a fixed width, otherwise just the square (e.g. beside the test panel)
         setMeasuredDimension(MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY ? w : side, side);
     }
@@ -115,6 +117,21 @@ public class BrightnessCurve extends View {
             float hx = px(i == 1 ? x1 : x2), hy = py(i == 1 ? y1 : y2);
             p.setColor(dragging == i ? 0xFFFFFFFF : MainActivity.C_ACCENT);
             c.drawCircle(hx, hy, d(dragging == i ? 18 : 15), p);
+        }
+        // values of the point being dragged
+        if (dragging != 0) {
+            float hx = px(dragging == 1 ? x1 : x2), hy = py(dragging == 1 ? y1 : y2);
+            String t = Math.round(dragging == 1 ? x1 : x2) + unit + " \u2192 " + Math.round(dragging == 1 ? y1 : y2) + " %";
+            p.setTextSize(d(17));
+            p.setTypeface(Fonts.bold);
+            p.setTextAlign(Paint.Align.CENTER);
+            float tw = p.measureText(t) / 2 + d(8);
+            float tx = Math.max(box.left + tw, Math.min(box.right - tw, hx));
+            float ty = hy - d(30) < box.top + d(20) ? hy + d(44) : hy - d(30);
+            p.setColor(0xE0000000);
+            c.drawRoundRect(new RectF(tx - tw, ty - d(20), tx + tw, ty + d(8)), d(6), d(6), p);
+            p.setColor(MainActivity.C_TEXT);
+            c.drawText(t, tx, ty, p);
         }
     }
 

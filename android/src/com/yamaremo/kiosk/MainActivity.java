@@ -1835,12 +1835,15 @@ public class MainActivity extends Activity {
                 box.addView(hideNavCb);
             }
             box.addView(sectionHeader("BRIGHTNESS"));
-            // 1. the chart, right under the page title, with the test panel beside it
+            // one screen, no scrolling: the chart on the left, the controls on the right, texts behind (i)
             final BrightnessCurve curve = new BrightnessCurve(this);
             curve.y1 = prefs.getInt(PREF_NIGHT_BRIGHT, 5);
             curve.y2 = prefs.getInt(PREF_DAY_BRIGHT, 100);
-            final TextView curveInfo = new TextView(this);
-            curve.listener = new BrightnessCurve.Listener() { public void onChange() { curveInfo.setText(curveText(curve)); } };
+            int avail = contentRoot.getHeight() > 0 ? contentRoot.getHeight() : getResources().getDisplayMetrics().heightPixels;
+            int availW = (contentRoot.getWidth() > 0 ? contentRoot.getWidth() : getResources().getDisplayMetrics().widthPixels)
+                    - dp(250 + 28 + 96); // sidebar + page padding
+            // fits the height (page padding + title) and leaves ~290 dp beside it for the controls
+            curve.maxSide = Math.max(dp(220), Math.min(avail - dp(20 + 40 + 62), availW - dp(290)));
             brightnessCurve = curve;
             curveHolder[0] = curve;
 
@@ -1849,69 +1852,89 @@ public class MainActivity extends Activity {
             chartRow.addView(curve, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout side = new LinearLayout(this);
             side.setOrientation(LinearLayout.VERTICAL);
-            side.setPadding(dp(16), dp(16), 0, 0);
-            final android.widget.Button testB = new android.widget.Button(this);
-            testB.setText("Test");
-            testB.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { if (dimTest) stopDimTest(); else startDimTest(dimSrc[0]); }
-            });
-            side.addView(testB, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            final TextView reading = new TextView(this);
-            reading.setTag("keep");
-            reading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
-            reading.setTypeface(Fonts.bold);
-            reading.setTextColor(C_TEXT);
-            reading.setPadding(0, dp(18), 0, 0);
-            side.addView(reading);
-            final TextView testHelp = new TextView(this);
-            side.addView(testHelp);
-            chartRow.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            box.addView(chartRow);
-            box.addView(curveInfo);
-            testBtn = testB;
-            testReading = reading;
+            side.setPadding(dp(16), 0, 0, 0);
 
-            // 2. which sensor: a clear two-way switch
-            TextView srcL = new TextView(this);
-            srcL.setText("Measure the room light with");
-            box.addView(srcL);
+            // auto on/off + (i)
+            dimCb.setText("Auto brightness");
+            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
+            side.addView(withInfo(dimCb, "Auto brightness",
+                    "The screen brightness follows the room light along the curve.\n\n"
+                    + "Drag the two points: left = dark room, right = full light; higher = brighter screen. "
+                    + "The grey line is the room light now, the white dot what the screen gets.\n\n"
+                    + "Android's own brightness settings:\n" + brightnessAdvice()));
+
+            // sensor | camera + (i)
             LinearLayout srcRow = new LinearLayout(this);
             srcRow.setOrientation(LinearLayout.HORIZONTAL);
             final android.widget.Button[] srcBtns = { new android.widget.Button(this), new android.widget.Button(this) };
             final String[] srcKeys = { "sensor", "camera" };
             final boolean[] srcAvail = { autoDim.hasSensor(), autoDim.hasCamera() };
-            final String[] srcNames = { "Light sensor", "Front camera" };
+            final String[] srcNames = { "Sensor", "Camera" };
+            for (int i = 0; i < 2; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(60), 1f);
+                if (i == 1) lp.leftMargin = dp(8);
+                srcRow.addView(srcBtns[i], lp);
+            }
+            side.addView(withInfo(srcRow, "Light sensor or camera",
+                    "Light sensor: " + (srcAvail[0] ? "this tablet has one; it measures lux continuously."
+                                                    : "this tablet doesn't have one.") + "\n\n"
+                    + "Front camera: " + (srcAvail[1] ? "one tiny frame per minute, analysed and discarded, never stored. "
+                          + "It gives relative brightness (0\u2013255), so set the points with Test."
+                                                    : "not available (no camera or no permission).") + "\n\n"
+                    + "Each one keeps its own points on the chart."));
+
+            // test + (i)
+            final android.widget.Button testB = new android.widget.Button(this);
+            testB.setText("Test");
+            testB.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { if (dimTest) stopDimTest(); else startDimTest(dimSrc[0]); }
+            });
+            side.addView(withInfo(testB, "Test",
+                    "Tap Test, then shine a flashlight at the light sensor (top edge, near the front camera) or "
+                    + "into the camera, or cover it with a finger.\n\n"
+                    + "For 60 s the reading updates several times a second, the grey line moves and the screen "
+                    + "follows the curve as you drag it, even before saving. Tap again to stop.\n\n"
+                    + "Camera: it stays on during the test and locks its exposure after a second, so more light "
+                    + "shows as a clear jump."));
+
+            final TextView reading = new TextView(this);
+            reading.setTag("keep");
+            reading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+            reading.setTypeface(Fonts.bold);
+            reading.setTextColor(C_TEXT);
+            reading.setPadding(0, dp(14), 0, 0);
+            side.addView(reading);
+            chartRow.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            box.addView(chartRow);
+            testBtn = testB;
+            testReading = reading;
+
             final Runnable showSrc = new Runnable() { public void run() {
                 boolean sensor = "sensor".equals(dimSrc[0]);
                 curve.logX = sensor;
                 curve.xMax = sensor ? 2000 : 255;
                 curve.x1 = dimPts[sensor ? 0 : 2];
                 curve.x2 = dimPts[sensor ? 1 : 3];
+                curve.unit = sensor ? " lux" : "";
                 String want = sensor ? AutoDim.SENSOR : AutoDim.CAMERA;
                 curve.now = want.equals(lightSource) ? lightValue : -1;
                 curve.invalidate();
-                curveInfo.setText(curveText(curve));
                 for (int i = 0; i < 2; i++) {
                     boolean on = srcKeys[i].equals(dimSrc[0]);
-                    srcBtns[i].setText(srcNames[i] + (srcAvail[i] ? "" : "\n(not on this tablet)"));
+                    srcBtns[i].setText(srcNames[i]);
                     srcBtns[i].setEnabled(srcAvail[i]);
-                    srcBtns[i].setTextColor(on ? 0xFF000000 : (srcAvail[i] ? C_TEXT : C_DIM));
+                    srcBtns[i].setTextColor(on ? 0xFF000000 : (srcAvail[i] ? C_TEXT : 0xFF555555));
                     srcBtns[i].setBackgroundDrawable(roundedBg(on ? C_TEXT : 0xFF2A2A2A));
                 }
-                testHelp.setText(sensor
-                        ? "Tap Test, then shine a flashlight at the light sensor (top edge, near the front camera) "
-                          + "or cover it with a finger. The reading, the grey line and the screen follow live for 60 s."
-                        : "Tap Test, then shine a flashlight into the front camera or cover it with a finger. "
-                          + "The camera stays on during the test and the screen follows live for 60 s.");
                 updateTestReading();
             } };
             for (int i = 0; i < 2; i++) {
                 final int k = i;
                 srcBtns[i].setTag("keep");
-                srcBtns[i].setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+                srcBtns[i].setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
                 srcBtns[i].setTypeface(Fonts.bold);
                 srcBtns[i].setAllCaps(false);
-                srcBtns[i].setMinHeight(dp(68));
+                srcBtns[i].setPadding(0, 0, 0, 0);
                 srcBtns[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                     if (srcKeys[k].equals(dimSrc[0])) return;
                     boolean wasSensor = "sensor".equals(dimSrc[0]);
@@ -1922,30 +1945,9 @@ public class MainActivity extends Activity {
                     if (dimTest) startDimTest(dimSrc[0]); // keep testing with the new source
                     showSrc.run();
                 } });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i == 1) lp.leftMargin = dp(12);
-                srcRow.addView(srcBtns[i], lp);
             }
-            LinearLayout.LayoutParams srcLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            srcLp.topMargin = dp(8);
-            box.addView(srcRow, srcLp);
-            TextView srcNote = new TextView(this);
-            srcNote.setText("Camera: one tiny frame per minute, analysed and discarded, never stored. "
-                    + "It reads relative brightness (0\u2013255), so set the points with Test.");
-            box.addView(srcNote);
             testSource = dimSrc[0];
             showSrc.run();
-
-            // 3. switch and explanation
-            dimCb.setText("Adjust the screen brightness to the room light");
-            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
-            box.addView(dimCb);
-            TextView cl = new TextView(this);
-            cl.setText("Drag the two points: left = dark room, right = full light; higher = brighter screen. "
-                    + "The grey line is the room light now.");
-            box.addView(cl);
-            // 4. how it fits with Android's own brightness settings
-            box.addView(infoBox("Android's own brightness settings", brightnessAdvice()));
 
             box.addView(sectionHeader("VOLUME"));
             TextView vlh = new TextView(this);
@@ -2345,7 +2347,14 @@ public class MainActivity extends Activity {
 
     /** Splits the settings controls into sections at the "section" headers and shows them full screen. */
     void openSettingsScreen(LinearLayout box, boolean admin, final Runnable save) {
+        // closeSettings() clears the links to the brightness chart and test controls just built: keep them
+        BrightnessCurve keepCurve = brightnessCurve;
+        TextView keepReading = testReading;
+        android.widget.Button keepTest = testBtn;
         closeSettings();
+        brightnessCurve = keepCurve;
+        testReading = keepReading;
+        testBtn = keepTest;
         // sections: everything before the first header is "General" (or "Speaker" for the IP-only view)
         final java.util.List<String> names = new java.util.ArrayList<String>();
         final java.util.List<LinearLayout> pages = new java.util.ArrayList<LinearLayout>();
@@ -2915,7 +2924,7 @@ public class MainActivity extends Activity {
     final Runnable testTick = new Runnable() { public void run() {
         long left = (testEnds - System.currentTimeMillis() + 999) / 1000;
         if (left <= 0) { stopDimTest(); return; }
-        if (testBtn != null) testBtn.setText("Stop test (" + left + " s)");
+        if (testBtn != null) testBtn.setText("Stop \u00b7 " + left + " s");
         ui.postDelayed(this, 1000);
     } };
 
@@ -2947,12 +2956,12 @@ public class MainActivity extends Activity {
         String want = sensor ? AutoDim.SENSOR : AutoDim.CAMERA;
         BrightnessCurve c = brightnessCurve;
         if (lightValue < 0 || !want.equals(lightSource)) {
-            testReading.setText(dimTest ? "Waiting for\na reading\u2026" : "Room light:\n\u2013");
+            testReading.setText(dimTest ? "Waiting for a\nreading\u2026" : "Room light: \u2013");
             return;
         }
         String v = Math.round(lightValue) + (sensor ? " lux" : " / 255");
-        testReading.setText((dimTest ? "Live: " : "Room light: ") + "\n" + v
-                + (c != null ? "\nScreen " + Math.round(c.valueAt(lightValue)) + " %" : ""));
+        testReading.setText((dimTest ? "Live: " : "Room: ") + v
+                + (c != null ? "\nScreen: " + Math.round(c.valueAt(lightValue)) + " %" : ""));
     }
 
     /** What to set in the tablet's own settings so they don't clash with auto brightness here. */
@@ -2970,6 +2979,34 @@ public class MainActivity extends Activity {
                 + "\n\u2022 Display \u2192 Daydream: off."
                 + "\n\u2022 If the tablet has a battery or power-saving mode that limits brightness, turn it off, "
                 + "otherwise the maximum here may not be reached.";
+    }
+
+    /** A control with a round (i) button after it that shows the explanation. */
+    View withInfo(View control, final String title, final String text) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(control, cl);
+        TextView i = new TextView(this);
+        i.setTag("keep");
+        i.setText("i");
+        i.setGravity(Gravity.CENTER);
+        i.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        i.setTypeface(Fonts.bold);
+        i.setTextColor(C_TEXT);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setStroke(dp(2), C_GRAY);
+        i.setBackgroundDrawable(g);
+        i.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { info(title, text); } });
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(44), dp(44));
+        il.leftMargin = dp(10);
+        row.addView(i, il);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.bottomMargin = dp(6);
+        row.setLayoutParams(rl);
+        return row;
     }
 
     /** Framed info panel for settings pages (keeps its own style). */
