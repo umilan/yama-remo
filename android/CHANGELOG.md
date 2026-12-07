@@ -1,5 +1,13 @@
 # Android kiosk app — changelog
 
+## 1.63 (versionCode 77)
+- New Settings section "Sleep": switches the speaker off after a set time (default 60 min, 15–240)
+  without activity, then shows the plain clock (tabs and footer hidden).
+- Activity = music playing, a new song or station info, a power or source change, or a touch on the
+  tablet. AirPlay/Bluetooth/Spotify etc. count as idle when nothing plays and no song info arrives.
+- AUX and Optical are never switched off (the speaker can't report whether sound comes in).
+- Logged in Diagnostics as "SLEEP".
+
 ## 1.62 (versionCode 76)
 - Settings → Brightness: the curve chart comes first, right under the title, with its values; then
   the explanation, the live reading and the switches.

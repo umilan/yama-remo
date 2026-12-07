@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
     static final String PREF_OFF_LAST = "autooff_last";       // yyyymmdd of the last auto-off
     static final String PREF_PLAYING_CLOCK = "playing_clock"; // playing screen shows the clock (double tap)
     static final String PREF_CLOCK_SAFE = "clock_safe";       // keep the clock inside the screen
+    static final String PREF_SLEEP_ON = "sleep_on";           // speaker off after inactivity
+    static final String PREF_SLEEP_MIN = "sleep_minutes";
     static final String PREF_ART_LEVEL = "art_level";        // its visibility, %
     static final String PREF_DIM_CAMERA = "autodim_camera";
     static final String PREF_NIGHT_LUX = "night_lux";        // light sensor: night below this many lux
@@ -328,6 +330,7 @@ public class MainActivity extends Activity {
         int a = e.getActionMasked();
         if (a == android.view.MotionEvent.ACTION_DOWN) {
             gx0 = e.getRawX(); gy0 = e.getRawY(); gStepY = gy0;
+            lastActivityAt = System.currentTimeMillis(); // a touch counts as activity for the sleep timer
             boolean enabled = prefs.getBoolean(PREF_GESTURES, true) && connected && powerOn && !clockShown;
             // dragging on the volume dots sets the volume directly, so leave that alone
             gMode = enabled && !(volRow.getVisibility() == View.VISIBLE && inView(volBar, e)) ? 0 : -1;
@@ -469,6 +472,7 @@ public class MainActivity extends Activity {
             if (System.currentTimeMillis() - lastUpdateCheck > UPDATE_EVERY_MS) checkForUpdates(false);
             checkWake();
             checkAutoOff();
+            checkSleep();
             // with push events working, a slow poll is enough (it also keeps the events subscription alive)
             boolean pushing = System.currentTimeMillis() - lastEventAt < 5 * 60 * 1000;
             if (resumed) ui.postDelayed(this, pushing ? 10000 : POLL_MS);
@@ -1718,6 +1722,8 @@ public class MainActivity extends Activity {
         final EditText volLimitEdit = new EditText(this);
         final CheckBox wakeCb = new CheckBox(this);
         final CheckBox offCb = new CheckBox(this);
+        final CheckBox sleepCb = new CheckBox(this);
+        final EditText sleepMinEdit = new EditText(this);
         final int[] offMin = { prefs.getInt(PREF_OFF_MIN, 60) };
         final CheckBox wakeWdCb = new CheckBox(this);
         final EditText wakeVolEdit = new EditText(this);
@@ -1925,6 +1931,19 @@ public class MainActivity extends Activity {
             wakeRampEdit.setText(String.valueOf(prefs.getInt(PREF_WAKE_RAMP, 3)));
             box.addView(sliderRow(wakeRampEdit, 0, 15));
 
+            box.addView(sectionHeader("SLEEP"));
+            sleepCb.setText("Switch the speaker off when nothing has played for a while");
+            sleepCb.setChecked(prefs.getBoolean(PREF_SLEEP_ON, true));
+            box.addView(sleepCb);
+            TextView sll = new TextView(this);
+            sll.setText("After (minutes) without music, a new song or a touch on the tablet. "
+                    + "AUX and Optical are never switched off (the speaker can't tell if sound is coming in). "
+                    + "The screen then shows the plain clock.");
+            box.addView(sll);
+            sleepMinEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            sleepMinEdit.setText(String.valueOf(prefs.getInt(PREF_SLEEP_MIN, 60)));
+            box.addView(sliderRow(sleepMinEdit, 15, 240));
+
             box.addView(sectionHeader("AUTO-OFF AT NIGHT"));
             offCb.setText("Switch the speaker off if it is still on at");
             offCb.setChecked(prefs.getBoolean(PREF_OFF_ON, false));
@@ -2042,6 +2061,8 @@ public class MainActivity extends Activity {
                             e.putInt(PREF_VOL_LIMIT, intOf(volLimitEdit, 1, 100, prefs.getInt(PREF_VOL_LIMIT, 100)));
                             e.putBoolean(PREF_WAKE_ON, wakeCb.isChecked());
                             e.putBoolean(PREF_OFF_ON, offCb.isChecked());
+                            e.putBoolean(PREF_SLEEP_ON, sleepCb.isChecked());
+                            e.putInt(PREF_SLEEP_MIN, intOf(sleepMinEdit, 5, 720, prefs.getInt(PREF_SLEEP_MIN, 60)));
                             e.putInt(PREF_OFF_MIN, offMin[0]);
                             if (pendingTabs != null && !pendingTabs.equals(prefs.getString(PREF_TABS, DEFAULT_TABS))) {
                                 e.putString(PREF_TABS, pendingTabs);
@@ -2688,6 +2709,7 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) { }
         }
+        noteActivityFromStatus();
         render();
     }
 
@@ -2961,6 +2983,34 @@ public class MainActivity extends Activity {
     }
 
     /** Auto-off: once a night, if the speaker is still on at the set time, put it in standby. */
+    // ------------------------------------------------------------------
+    // Sleep: speaker off after a while without activity
+    // ------------------------------------------------------------------
+    long lastActivityAt = System.currentTimeMillis();
+    String lastActivityKey = "";
+
+    /** Playing, a new song, or power/source changes count as activity. */
+    void noteActivityFromStatus() {
+        String key = powerOn + "|" + input + "|" + track + "|" + artist;
+        if (!powerOn || playing || !key.equals(lastActivityKey)) lastActivityAt = System.currentTimeMillis();
+        lastActivityKey = key;
+    }
+
+    void checkSleep() {
+        if (!prefs.getBoolean(PREF_SLEEP_ON, true) || !connected || !powerOn || isLineIn(input)) return;
+        long idle = System.currentTimeMillis() - lastActivityAt;
+        if (idle < prefs.getInt(PREF_SLEEP_MIN, 60) * 60000L) return;
+        lastActivityAt = System.currentTimeMillis();
+        Diag.log("SLEEP", "speaker switched off after " + idle / 60000 + " min without music or touches");
+        powerOn = false; powerTarget = false; powerChangedAt = System.currentTimeMillis();
+        render();
+        send("main/setPower?power=standby", true);
+        // plain clock: hide tabs and footer once the screen has switched to the clock
+        ui.postDelayed(new Runnable() { public void run() {
+            if (clockShown && !chromeHidden && !settingsOpen()) toggleChrome();
+        } }, 900);
+    }
+
     void checkAutoOff() {
         if (!prefs.getBoolean(PREF_OFF_ON, false) || !connected || !powerOn) return;
         java.util.Calendar c = java.util.Calendar.getInstance();
