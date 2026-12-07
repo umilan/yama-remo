@@ -1825,21 +1825,8 @@ public class MainActivity extends Activity {
                 box.addView(hideNavCb);
             }
             box.addView(sectionHeader("BRIGHTNESS"));
-            dimCb.setText("Adjust the screen brightness to the room light");
-            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
-            box.addView(dimCb);
-            camCb.setText("Use the front camera to measure room light if there is no light sensor "
-                    + "(one tiny frame per minute, analysed and discarded, never stored)");
-            camCb.setChecked(prefs.getBoolean(PREF_DIM_CAMERA, true));
-            box.addView(camCb);
-            final TextView lightNow = new TextView(this);
-            lightNow.setText(lightText());
-            box.addView(lightNow);
+            // 1. the chart, right under the page title
             final boolean sensorSrc = AutoDim.SENSOR.equals(autoDim.source(prefs.getBoolean(PREF_DIM_CAMERA, true)));
-            TextView cl = new TextView(this);
-            cl.setText("Drag the two points: left = dark room, right = full light; higher = brighter screen. "
-                    + "The grey line is the room light now.");
-            box.addView(cl);
             final BrightnessCurve curve = new BrightnessCurve(this);
             curve.logX = sensorSrc;
             curve.xMax = sensorSrc ? 2000 : 255;
@@ -1855,6 +1842,23 @@ public class MainActivity extends Activity {
             box.addView(curveInfo);
             brightnessCurve = curve;
             curveHolder[0] = curve;
+            TextView cl = new TextView(this);
+            cl.setText("Drag the two points: left = dark room, right = full light; higher = brighter screen. "
+                    + "The grey line is the room light now.");
+            box.addView(cl);
+            final TextView lightNow = new TextView(this);
+            lightNow.setText(lightText());
+            box.addView(lightNow);
+            // 2. switches
+            dimCb.setText("Adjust the screen brightness to the room light");
+            dimCb.setChecked(prefs.getBoolean(PREF_AUTODIM, true));
+            box.addView(dimCb);
+            camCb.setText("Use the front camera to measure room light if there is no light sensor "
+                    + "(one tiny frame per minute, analysed and discarded, never stored)");
+            camCb.setChecked(prefs.getBoolean(PREF_DIM_CAMERA, true));
+            box.addView(camCb);
+            // 3. how it fits with Android's own brightness settings
+            box.addView(infoBox("Android's own brightness settings", brightnessAdvice(sensorSrc)));
             nightSensorSrc[0] = sensorSrc;
 
             TextView vlh = new TextView(this);
@@ -2356,6 +2360,7 @@ public class MainActivity extends Activity {
 
     /** Big, app-styled controls: applied to every view of a settings page. */
     void styleSettings(View v) {
+        if ("keep".equals(v.getTag())) return; // views with their own style (info boxes)
         if (v instanceof CheckBox) {
             CheckBox c = (CheckBox) v;
             c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
@@ -2781,6 +2786,51 @@ public class MainActivity extends Activity {
 
     float smoothedLight = -1, lastLevel = -1;
     BrightnessCurve brightnessCurve; // the chart in open settings, for the live room-light marker
+
+    /** What to set in the tablet's own settings so they don't clash with auto brightness here. */
+    String brightnessAdvice(boolean sensor) {
+        return "This tablet (" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ") "
+                + (sensor ? "has a light sensor; the app reads it directly."
+                          : (autoDim.source(true) != null ? "has no light sensor, so the app measures the room with the front camera once a minute."
+                                                          : "has no light sensor and no usable camera, so auto brightness can't work here."))
+                + "\n\n\u2022 While this app is on screen, its brightness overrides Android's own, including Android's "
+                + "automatic brightness, so the two don't fight."
+                + "\n\u2022 Recommended: Android Settings \u2192 Display \u2192 Brightness: untick \u201cAutomatic brightness\u201d and "
+                + "set the slider to about 50 %. That level is used for Android's own screens (settings, app installer) "
+                + "and here when \u201cAdjust the screen brightness\u201d is off."
+                + "\n\u2022 Display \u2192 Sleep: any value; the app keeps the screen on (General \u2192 Keep screen on)."
+                + "\n\u2022 Display \u2192 Daydream: off."
+                + "\n\u2022 If the tablet has a battery or power-saving mode that limits brightness, turn it off, "
+                + "otherwise the maximum here may not be reached.";
+    }
+
+    /** Framed info panel for settings pages (keeps its own style). */
+    View infoBox(String title, String text) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding(dp(20), dp(16), dp(20), dp(18));
+        b.setBackgroundDrawable(roundedBg(0xFF1E1E1E));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTag("keep");
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        t.setTypeface(Fonts.bold);
+        t.setTextColor(C_TEXT);
+        b.addView(t);
+        TextView x = new TextView(this);
+        x.setText(text);
+        x.setTag("keep");
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        x.setTypeface(Fonts.regular);
+        x.setTextColor(C_GRAY);
+        x.setLineSpacing(dp(3), 1f);
+        x.setPadding(0, dp(8), 0, 0);
+        b.addView(x);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(18);
+        b.setLayoutParams(lp);
+        return b;
+    }
 
     String curveText(BrightnessCurve c) {
         String u = c.logX ? " lux" : "";

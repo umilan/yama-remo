@@ -1,5 +1,13 @@
 # Android kiosk app — changelog
 
+## 1.62 (versionCode 76)
+- Settings → Brightness: the curve chart comes first, right under the title, with its values; then
+  the explanation, the live reading and the switches.
+- Info box "Android's own brightness settings": names the tablet model and whether it has a light
+  sensor (or uses the front camera), explains that the app's brightness overrides Android's while it is
+  on screen, and recommends: Automatic brightness off with the slider at ~50 %, any Sleep value,
+  Daydream off, power-saving modes that limit brightness off.
+
 ## 1.61 (versionCode 75)
 - Settings → Brightness: the five sliders are replaced by a square curve chart, like curves in image
   editors. X = room light (dark → full light; light-sensor lux on a log scale), Y = screen brightness
