@@ -2079,10 +2079,37 @@ public class MainActivity extends Activity {
             box.addView(offTime);
 
             box.addView(sectionHeader("DIAGNOSTICS"));
-            android.widget.Button diag = new android.widget.Button(this);
-            diag.setText("Show diagnostics log");
-            diag.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showDiagnostics(); } });
-            box.addView(diag);
+            // the log right on the page: status on top, then the events, newest first
+            LinearLayout diagBtns = new LinearLayout(this);
+            diagBtns.setOrientation(LinearLayout.HORIZONTAL);
+            final android.widget.Button diagRefresh = new android.widget.Button(this);
+            diagRefresh.setText("Refresh");
+            final android.widget.Button diagClear = new android.widget.Button(this);
+            diagClear.setText("Clear log");
+            diagBtns.addView(diagRefresh, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams dcl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            dcl.leftMargin = dp(12);
+            diagBtns.addView(diagClear, dcl);
+            box.addView(diagBtns);
+            final TextView diagText = new TextView(this);
+            diagText.setTag("keep");
+            diagText.setTypeface(Typeface.MONOSPACE);
+            diagText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            diagText.setTextColor(C_GRAY);
+            diagText.setLineSpacing(dp(2), 1f);
+            diagText.setPadding(dp(14), dp(12), dp(14), dp(12));
+            diagText.setBackgroundDrawable(roundedBg(0xFF161616));
+            diagText.setTextIsSelectable(true);
+            diagText.setText(diagnosticsText());
+            LinearLayout.LayoutParams dtl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dtl.topMargin = dp(8);
+            box.addView(diagText, dtl);
+            diagRefresh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { diagText.setText(diagnosticsText()); } });
+            diagClear.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                Diag.clear();
+                Diag.log("APP", "log cleared");
+                diagText.setText(diagnosticsText());
+            } });
 
             box.addView(sectionHeader("BACKUP"));
             TextView bkl = new TextView(this);
@@ -2568,7 +2595,7 @@ public class MainActivity extends Activity {
     }
 
     /** Everything useful for a remote diagnosis on one screen (photo-friendly). */
-    void showDiagnostics() {
+    String diagnosticsText() {
         StringBuilder sb = new StringBuilder();
         sb.append("App ").append(versionName()).append(" \u00b7 Android ").append(Build.VERSION.RELEASE)
           .append(" \u00b7 ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
@@ -2578,20 +2605,7 @@ public class MainActivity extends Activity {
         sb.append("Push events: ").append(lastEventAt == 0 ? "none received" : "last " + (System.currentTimeMillis() - lastEventAt) / 1000 + " s ago").append('\n');
         sb.append(healthText()).append('\n').append(lightText()).append("\n\n");
         sb.append(Diag.text());
-        final TextView t = new TextView(this);
-        t.setText(sb.toString());
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        t.setPadding(dp(12), dp(8), dp(12), dp(8));
-        t.setTextIsSelectable(true);
-        new AlertDialog.Builder(this)
-                .setTitle("Diagnostics")
-                .setView(scroll(t))
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Clear log", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { Diag.clear(); Diag.log("APP", "log cleared"); }
-                })
-                .show();
+        return sb.toString();
     }
 
     TextView sectionHeader(String title) {

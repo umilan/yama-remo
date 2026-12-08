@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.66 (versionCode 81)
+- Settings → Diagnostics shows the log directly on the page (status lines, then events, newest first),
+  with Refresh and Clear log buttons. No more pop-up.
+
 ## 1.65 (versionCode 80)
 - Extra dim: darker than the backlight minimum. A black layer over the whole app, set with a new
   full-width slider under the chart (Settings → Brightness, 0–85 %, default 0 = off). Full strength at
