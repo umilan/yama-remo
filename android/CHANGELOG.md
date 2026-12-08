@@ -1,5 +1,18 @@
 # Android kiosk app — changelog
 
+## 1.68 (versionCode 84)
+- Settings without pop-ups; everything opens on the page:
+  - PIN: its own settings-style page with the keyboard up (no Leave kiosk before the PIN).
+  - Find speaker: the speakers found (or "none found") list under the button; tap one to use it.
+  - Speaker IP not valid: the reason shows under the IP field and Settings jump to that page.
+  - Font: the list opens under the button, each name in its own font.
+  - Tabs: tick/order list under the button, the summary updates live (saved with X).
+  - Wake-up time and Auto-off time: big HH:MM with − / + (hours, 5-minute steps).
+  - Wake-up station: list under the button.
+  - Check for updates: result under the button, with "Update now" when there is one.
+  - Export / Import settings: result line under the buttons.
+  - (i) buttons open their explanation below the control.
+
 ## 1.67.1 (versionCode 83)
 - Extra dim works with Auto brightness off too: then it is always on at its set strength (slider or
   edge gesture), on top of Android's own brightness.

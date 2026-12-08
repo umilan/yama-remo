@@ -977,7 +977,8 @@ public class MainActivity extends Activity {
     }
 
     /** Settings: pick and order the tabs from the inputs the speaker reports. */
-    void chooseTabs(final android.widget.Button summary) {
+    void chooseTabs(final android.widget.Button summary, final LinearLayout panel) {
+        fillPanel(panel, note("Asking the speaker for its inputs\u2026", C_GRAY));
         final String ipNow = ip();
         net.execute(new Runnable() { public void run() {
             final java.util.List<String> all = new java.util.ArrayList<String>();
@@ -986,11 +987,11 @@ public class MainActivity extends Activity {
                 org.json.JSONArray list = f.getJSONObject("system").getJSONArray("input_list");
                 for (int i = 0; i < list.length(); i++) all.add(list.getJSONObject(i).getString("id"));
             } catch (Exception ignored) { /* speaker not reachable: offer the known inputs */ }
-            ui.post(new Runnable() { public void run() { tabsDialog(all, summary); } });
+            ui.post(new Runnable() { public void run() { tabsPanel(all, summary, panel); } });
         } });
     }
 
-    void tabsDialog(java.util.List<String> fromSpeaker, final android.widget.Button summary) {
+    void tabsPanel(java.util.List<String> fromSpeaker, final android.widget.Button summary, final LinearLayout list) {
         // current tabs first (in their order, ticked), then the other inputs
         final java.util.List<String> order = new java.util.ArrayList<String>();
         final java.util.Set<String> on = new java.util.HashSet<String>();
@@ -999,15 +1000,20 @@ public class MainActivity extends Activity {
         if (extra.isEmpty()) for (String id : new String[] { "airplay", "aux", "optical", "bluetooth", "usb", "net_radio", "spotify", "server" }) extra.add(id);
         for (String id : extra) if (!order.contains(id)) order.add(id);
 
-        final LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(8), dp(16), dp(8));
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() { public void run() {
             list.removeAllViews();
-            TextView hint = new TextView(MainActivity.this);
-            hint.setText("Tick up to " + MAX_TABS + " tabs; \u25b2 \u25bc change the order. "
-                    + (on.size() > MAX_TABS ? "Too many ticked!" : on.size() + " ticked."));
+            // the choice applies live to the summary; it is saved with the settings (X)
+            StringBuilder sb = new StringBuilder();
+            int n = 0;
+            for (String id : order) if (on.contains(id) && n < MAX_TABS) { sb.append(n++ > 0 ? "," : "").append(id); }
+            if (n > 0) {
+                pendingTabs = sb.toString();
+                summary.setText("Tabs: " + tabsSummary(pendingTabs));
+            }
+            TextView hint = note("Tick up to " + MAX_TABS + " tabs; \u25b2 \u25bc change the order. "
+                    + (on.isEmpty() ? "Tick at least one!" : on.size() > MAX_TABS ? "Too many ticked: only the first "
+                    + MAX_TABS + " are used." : on.size() + " ticked."), on.isEmpty() || on.size() > MAX_TABS ? C_AMBER : C_GRAY);
             list.addView(hint);
             for (int i = 0; i < order.size(); i++) {
                 final int idx = i;
@@ -1038,23 +1044,10 @@ public class MainActivity extends Activity {
                 r.addView(dn);
                 list.addView(r);
             }
+            styleSettings(list);
+            list.setVisibility(View.VISIBLE);
         } };
         rebuild[0].run();
-        new AlertDialog.Builder(this)
-                .setTitle("Tabs")
-                .setView(scroll(list))
-                .setPositiveButton("Use these tabs", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) {
-                        StringBuilder sb = new StringBuilder();
-                        int n = 0;
-                        for (String id : order) if (on.contains(id) && n < MAX_TABS) { sb.append(n++ > 0 ? "," : "").append(id); }
-                        if (n == 0) { toast("Pick at least one tab"); return; }
-                        pendingTabs = sb.toString();
-                        summary.setText("Tabs: " + tabsSummary(pendingTabs) + "  (applies on Save)");
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     String pendingTabs; // chosen in the open settings dialog, saved with Save
@@ -1716,19 +1709,39 @@ public class MainActivity extends Activity {
     void showSettings(final boolean admin) {
         final String pin = prefs.getString(PREF_PIN, "");
         if (admin && !TextUtils.isEmpty(pin)) {
+            // PIN on its own settings-style page (no pop-up); no "Leave kiosk" before it is entered
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(sectionHeader("PIN"));
             final EditText pe = new EditText(this);
             pe.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
             pe.setHint("PIN");
-            new AlertDialog.Builder(this)
-                    .setTitle("Enter PIN")
-                    .setView(pe)
-                    .setPositiveButton("OK", new DialogInterface.OnClickListener() {
-                        public void onClick(DialogInterface d, int w) {
-                            if (pin.equals(pe.getText().toString())) settingsDialog(true);
-                        }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            pe.setSingleLine(true);
+            box.addView(pe);
+            final TextView err = note("", C_RED);
+            err.setVisibility(View.GONE);
+            final android.widget.Button ok = new android.widget.Button(this);
+            ok.setText("Unlock settings");
+            final Runnable check = new Runnable() { public void run() {
+                if (pin.equals(pe.getText().toString())) { settingsDialog(true); return; }
+                Diag.log("SETTINGS", "wrong PIN entered");
+                err.setText("Wrong PIN");
+                err.setVisibility(View.VISIBLE);
+                pe.setText("");
+            } };
+            ok.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { check.run(); } });
+            pe.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                public boolean onEditorAction(TextView v, int id, android.view.KeyEvent ev) { check.run(); return true; }
+            });
+            box.addView(ok);
+            box.addView(err);
+            openSettingsScreen(box, false, new Runnable() { public void run() { closeSettings(); } });
+            ui.postDelayed(new Runnable() { public void run() {
+                if (!settingsOpen()) return;
+                pe.requestFocus();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .showSoftInput(pe, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            } }, 300);
             return;
         }
         settingsDialog(admin);
@@ -1753,12 +1766,17 @@ public class MainActivity extends Activity {
         ipEdit.setText(TextUtils.isEmpty(ip()) ? DEFAULT_IP : ip());
         ipEdit.setHint(DEFAULT_IP);
         box.addView(ipEdit);
+        final TextView ipErr = note("", C_RED);
+        ipErr.setVisibility(View.GONE);
+        box.addView(ipErr);
         final android.widget.Button findBtn = new android.widget.Button(this);
         findBtn.setText("Find speaker on this Wi-Fi");
+        final LinearLayout findPanel = inlinePanel();
         findBtn.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { findSpeakers(findBtn, ipEdit); }
+            public void onClick(View v) { findSpeakers(findBtn, ipEdit, findPanel); }
         });
         box.addView(findBtn);
+        box.addView(findPanel);
 
         final CheckBox screenOn = new CheckBox(this);
         final CheckBox boot = new CheckBox(this);
@@ -1812,19 +1830,26 @@ public class MainActivity extends Activity {
             final android.widget.Button fontBtn = new android.widget.Button(this);
             fontBtn.setText(Fonts.LIST[fontChoice[0]][1]);
             fontBtn.setTypeface(Fonts.load(this, fontChoice[0])[0]);
+            final LinearLayout fontPanel = inlinePanel();
             fontBtn.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { pickFont(fontChoice, fontBtn); }
+                public void onClick(View v) { pickFont(fontChoice, fontBtn, fontPanel); }
             });
             box.addView(fontBtn);
+            box.addView(fontPanel);
             fontPick = fontChoice;
 
             pendingTabs = null;
             final android.widget.Button tabsBtn = new android.widget.Button(this);
             tabsBtn.setText("Tabs: " + tabsSummary(prefs.getString(PREF_TABS, DEFAULT_TABS)));
+            final LinearLayout tabsPanel = inlinePanel();
             tabsBtn.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { chooseTabs(tabsBtn); }
+                public void onClick(View v) {
+                    if (tabsPanel.getVisibility() == View.VISIBLE) tabsPanel.setVisibility(View.GONE);
+                    else chooseTabs(tabsBtn, tabsPanel);
+                }
             });
             box.addView(tabsBtn);
+            box.addView(tabsPanel);
             TextView l2 = new TextView(this);
             l2.setText("Admin PIN for this screen (empty = no PIN)");
             box.addView(l2);
@@ -1844,14 +1869,17 @@ public class MainActivity extends Activity {
             box.addView(updateUrlEdit);
             android.widget.Button chk = new android.widget.Button(this);
             chk.setText("Check for updates now  (installed: " + versionName() + ")");
+            final LinearLayout updPanel = inlinePanel();
+            updPanel.setTag("update-result");
             chk.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     prefs.edit().putString(PREF_UPDATE_URL, updateUrlEdit.getText().toString().trim()).commit();
-                    checkForUpdates(true, (android.widget.Button) v);
+                    checkForUpdates(true, (android.widget.Button) v, updPanel);
                 }
             });
             chk.setTag("update");
             box.addView(chk);
+            box.addView(updPanel);
 
             TextView adv = new TextView(this);
             adv.setText("ADVANCED");
@@ -2049,45 +2077,38 @@ public class MainActivity extends Activity {
             wakeCb.setText("Wake up with the radio");
             wakeCb.setChecked(prefs.getBoolean(PREF_WAKE_ON, false));
             box.addView(wakeCb);
-            final android.widget.Button wakeTime = new android.widget.Button(this);
-            wakeTime.setText("Time: " + hhmm(wakeMin[0]));
-            wakeTime.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    new android.app.TimePickerDialog(MainActivity.this, new android.app.TimePickerDialog.OnTimeSetListener() {
-                        public void onTimeSet(android.widget.TimePicker tp, int h, int m) {
-                            wakeMin[0] = h * 60 + m;
-                            wakeTime.setText("Time: " + hhmm(wakeMin[0]));
-                        }
-                    }, wakeMin[0] / 60, wakeMin[0] % 60, android.text.format.DateFormat.is24HourFormat(MainActivity.this)).show();
-                }
-            });
-            box.addView(wakeTime);
+            box.addView(timeRow(wakeMin));
             wakeWdCb.setText("Weekdays only (Monday to Friday)");
             wakeWdCb.setChecked(prefs.getBoolean(PREF_WAKE_WEEKDAYS, false));
             box.addView(wakeWdCb);
             final android.widget.Button wakeSt = new android.widget.Button(this);
             wakeSt.setText("Station: " + wakeStation[1]);
+            final LinearLayout wakePanel = inlinePanel();
             wakeSt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
+                    if (wakePanel.getVisibility() == View.VISIBLE) { wakePanel.setVisibility(View.GONE); return; }
+                    fillPanel(wakePanel, note("Loading favourite stations\u2026", C_GRAY));
                     net.execute(new Runnable() { public void run() {
                         final java.util.List<String[]> presets = loadPresets();
                         ui.post(new Runnable() { public void run() {
-                            final String[] items = new String[presets.size() + 1];
-                            items[0] = "Last played station";
-                            for (int i = 0; i < presets.size(); i++) items[i + 1] = cleanStation(presets.get(i)[1]);
-                            new AlertDialog.Builder(MainActivity.this).setTitle("Wake-up station")
-                                    .setItems(items, new DialogInterface.OnClickListener() {
-                                        public void onClick(DialogInterface d, int w) {
-                                            wakeStation[0] = w == 0 ? "0" : presets.get(w - 1)[0];
-                                            wakeStation[1] = items[w];
-                                            wakeSt.setText("Station: " + items[w]);
-                                        }
-                                    }).show();
+                            View[] rows = new View[presets.size() + 1];
+                            for (int i = 0; i <= presets.size(); i++) {
+                                final String id = i == 0 ? "0" : presets.get(i - 1)[0];
+                                final String name = i == 0 ? "Last played station" : cleanStation(presets.get(i - 1)[1]);
+                                rows[i] = choiceRow(name, null, id.equals(wakeStation[0]), new View.OnClickListener() { public void onClick(View v) {
+                                    wakeStation[0] = id;
+                                    wakeStation[1] = name;
+                                    wakeSt.setText("Station: " + name);
+                                    wakePanel.setVisibility(View.GONE);
+                                } });
+                            }
+                            fillPanel(wakePanel, rows);
                         } });
                     } });
                 }
             });
             box.addView(wakeSt);
+            box.addView(wakePanel);
             TextView wvl = new TextView(this);
             wvl.setText("Wake-up volume");
             box.addView(wvl);
@@ -2118,19 +2139,7 @@ public class MainActivity extends Activity {
             offCb.setText("Switch the speaker off if it is still on at");
             offCb.setChecked(prefs.getBoolean(PREF_OFF_ON, false));
             box.addView(offCb);
-            final android.widget.Button offTime = new android.widget.Button(this);
-            offTime.setText("Time: " + hhmm(offMin[0]));
-            offTime.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    new android.app.TimePickerDialog(MainActivity.this, new android.app.TimePickerDialog.OnTimeSetListener() {
-                        public void onTimeSet(android.widget.TimePicker tp, int h, int m) {
-                            offMin[0] = h * 60 + m;
-                            offTime.setText("Time: " + hhmm(offMin[0]));
-                        }
-                    }, offMin[0] / 60, offMin[0] % 60, android.text.format.DateFormat.is24HourFormat(MainActivity.this)).show();
-                }
-            });
-            box.addView(offTime);
+            box.addView(timeRow(offMin));
 
             box.addView(sectionHeader("DIAGNOSTICS"));
             // the log right on the page: status on top, then the events, newest first
@@ -2171,12 +2180,15 @@ public class MainActivity extends Activity {
             box.addView(bkl);
             android.widget.Button exp = new android.widget.Button(this);
             exp.setText("Export settings");
-            exp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { exportSettings(); } });
+            final TextView bkStatus = note("", C_GRAY);
+            bkStatus.setVisibility(View.GONE);
+            exp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { exportSettings(bkStatus); } });
             box.addView(exp);
             android.widget.Button imp = new android.widget.Button(this);
             imp.setText("Import settings (replaces the current ones)");
-            imp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { importSettings(); } });
+            imp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { importSettings(bkStatus); } });
             box.addView(imp);
+            box.addView(bkStatus);
 
             clockSafeCb.setText("Keep the clock inside the screen (stops growing at the largest size that fits)");
             clockSafeCb.setChecked(prefs.getBoolean(PREF_CLOCK_SAFE, false));
@@ -2231,8 +2243,11 @@ public class MainActivity extends Activity {
                         SharedPreferences.Editor e = prefs.edit();
                         String newIp = ipEdit.getText().toString().trim();
                         if (!validIp(newIp)) {
-                            info("Speaker IP not saved", "\"" + newIp + "\" isn't a complete address. It needs four numbers "
+                            // not saved: show why under the field, on its page
+                            ipErr.setText("Not saved: \"" + newIp + "\" isn't a complete address. It needs four numbers "
                                     + "from 0 to 255 separated by dots, e.g. " + DEFAULT_IP + ".");
+                            ipErr.setVisibility(View.VISIBLE);
+                            if (showFirstPage != null) showFirstPage.run();
                             return;
                         }
                         boolean ipChanged = !newIp.equals(ip());
@@ -2325,11 +2340,15 @@ public class MainActivity extends Activity {
                 };
         // the update controls go first in General: "Check for updates" on top, then the URL field
         java.util.List<View> upd = new java.util.ArrayList<View>();
-        for (int i = 0; i < box.getChildCount(); i++) if ("update".equals(box.getChildAt(i).getTag())) upd.add(box.getChildAt(i));
+        for (int i = 0; i < box.getChildCount(); i++) {
+            Object tg = box.getChildAt(i).getTag();
+            if ("update".equals(tg) || "update-result".equals(tg)) upd.add(box.getChildAt(i));
+        }
         for (View v : upd) box.removeView(v);
         int at = 0;
         for (View v : upd) if (v instanceof android.widget.Button) box.addView(v, at++);
-        for (View v : upd) if (!(v instanceof android.widget.Button)) box.addView(v, at++);
+        for (View v : upd) if ("update-result".equals(v.getTag())) box.addView(v, at++); // the check's result, under the button
+        for (View v : upd) if (!(v instanceof android.widget.Button) && !"update-result".equals(v.getTag())) box.addView(v, at++);
         openSettingsScreen(box, admin, saveAction);
     }
 
@@ -2353,33 +2372,22 @@ public class MainActivity extends Activity {
 
     int[] fontPick; // choice in the open settings dialog
 
-    /** List of fonts, each name drawn in its own font. */
-    void pickFont(final int[] choice, final android.widget.Button target) {
-        final String[] names = new String[Fonts.LIST.length];
-        final android.graphics.Typeface[] faces = new android.graphics.Typeface[Fonts.LIST.length];
-        for (int i = 0; i < names.length; i++) { names[i] = Fonts.LIST[i][1]; faces[i] = Fonts.load(this, i)[0]; }
-        android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this,
-                android.R.layout.simple_list_item_single_choice, names) {
-            @Override public View getView(int pos, View cv, ViewGroup parent) {
-                View v = super.getView(pos, cv, parent);
-                TextView t = (TextView) v.findViewById(android.R.id.text1);
-                t.setTypeface(faces[pos]);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-                return v;
+    /** List of fonts under the button, each name drawn in its own font. */
+    void pickFont(final int[] choice, final android.widget.Button target, final LinearLayout panel) {
+        togglePanel(panel, new Runnable() { public void run() {
+            View[] rows = new View[Fonts.LIST.length];
+            for (int i = 0; i < rows.length; i++) {
+                final int k = i;
+                final Typeface tf = Fonts.load(MainActivity.this, i)[0];
+                rows[i] = choiceRow(Fonts.LIST[i][1], tf, i == choice[0], new View.OnClickListener() { public void onClick(View v) {
+                    choice[0] = k;
+                    target.setText(Fonts.LIST[k][1]);
+                    target.setTypeface(tf);
+                    panel.setVisibility(View.GONE);
+                } });
             }
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Font")
-                .setSingleChoiceItems(ad, choice[0], new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        choice[0] = which;
-                        target.setText(names[which]);
-                        target.setTypeface(faces[which]);
-                        d.dismiss();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+            fillPanel(panel, rows);
+        } });
     }
 
     /** A SeekBar kept in sync with a number field, both ways. Typed values outside min..max are allowed. */
@@ -2567,12 +2575,14 @@ public class MainActivity extends Activity {
         ((ViewGroup) contentRoot).addView(screen, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (dimOverlay != null) dimOverlay.bringToFront(); // the extra dim covers settings too (to see it while testing)
+        showFirstPage = new Runnable() { public void run() { items.get(0).performClick(); } };
         items.get(0).performClick();
         holder.requestFocus();
         touchSettings(); // start the 5-minute idle timer
     }
 
     Runnable settingsSave;
+    Runnable showFirstPage; // switches the open settings to their first page
 
     TextView sideItem(String name) {
         TextView t = new TextView(this);
@@ -2683,10 +2693,10 @@ public class MainActivity extends Activity {
 
     void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
 
-    void checkForUpdates(boolean manual) { checkForUpdates(manual, null); }
+    void checkForUpdates(boolean manual) { checkForUpdates(manual, null, null); }
 
     /** btn (optional): the button that started the check; it shows the progress instead of a toast. */
-    void checkForUpdates(final boolean manual, final android.widget.Button btn) {
+    void checkForUpdates(final boolean manual, final android.widget.Button btn, final LinearLayout panel) {
         if (updateBusy) return;
         updateBusy = true;
         lastUpdateCheck = System.currentTimeMillis();
@@ -2713,6 +2723,22 @@ public class MainActivity extends Activity {
                             Diag.log("UPDATE", pendingUpdate.versionName + " available (" + pendingUpdate.source + ")");
                         render();
                         if (!manual) return;
+                        if (panel != null) { // in settings: the result opens under the button
+                            if (fe != null) fillPanel(panel, note("Update check failed: " + fe, C_RED));
+                            else if (fi != null && fi.newer) {
+                                android.widget.Button go = new android.widget.Button(MainActivity.this);
+                                go.setText("Update now to " + fi.versionName);
+                                go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                                    closeSettings();
+                                    downloadAndInstall(fi);
+                                } });
+                                fillPanel(panel, note("Version " + fi.versionName + " is available (installed " + versionName() + ").", C_AMBER),
+                                        go, note("Sources:" + fi.report, C_DIM));
+                            }
+                            else if (fi != null) fillPanel(panel, note("Up to date: no newer version (installed " + versionName() + ").", C_TEXT),
+                                        note("Sources:" + fi.report, C_DIM));
+                            return;
+                        }
                         if (fe != null) info("Update check failed", fe);
                         else if (fi != null && fi.newer) {
                             new AlertDialog.Builder(MainActivity.this)
@@ -2963,7 +2989,7 @@ public class MainActivity extends Activity {
     }
 
     /** Settings button: search the Wi-Fi and let the user pick a speaker. */
-    void findSpeakers(final android.widget.Button btn, final EditText ipEdit) {
+    void findSpeakers(final android.widget.Button btn, final EditText ipEdit, final LinearLayout panel) {
         final CharSequence label = btn.getText();
         btn.setText("Searching\u2026 (up to 10 s)");
         btn.setEnabled(false);
@@ -2973,23 +2999,21 @@ public class MainActivity extends Activity {
                 btn.setText(label);
                 btn.setEnabled(true);
                 if (list.isEmpty()) {
-                    info("No speaker found", "No MusicCast speaker answered on this Wi-Fi. Check that the speaker is on "
-                            + "and on the same network as the tablet, or type its IP address.");
+                    fillPanel(panel, note("No MusicCast speaker answered on this Wi-Fi. Check that the speaker is on "
+                            + "and on the same network as the tablet, or type its IP address.", C_AMBER));
                     return;
                 }
-                final String[] items = new String[list.size()];
-                for (int i = 0; i < items.length; i++) items[i] = list.get(i).toString();
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Speakers on this Wi-Fi")
-                        .setItems(items, new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface d, int which) {
-                                ipEdit.setText(list.get(which).ip);
-                                if (list.get(which).deviceId.length() > 0)
-                                    prefs.edit().putString(PREF_DEVICE_ID, list.get(which).deviceId).commit();
-                            }
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
+                java.util.List<View> rows = new java.util.ArrayList<View>();
+                rows.add(note("Speakers on this Wi-Fi \u2013 tap one to use it:", C_GRAY));
+                String cur = ipEdit.getText().toString().trim();
+                for (final Discovery.Speaker sp : list) {
+                    rows.add(choiceRow(sp.toString(), null, sp.ip.equals(cur), new View.OnClickListener() { public void onClick(View v) {
+                        ipEdit.setText(sp.ip);
+                        if (sp.deviceId.length() > 0) prefs.edit().putString(PREF_DEVICE_ID, sp.deviceId).commit();
+                        panel.setVisibility(View.GONE);
+                    } }));
+                }
+                fillPanel(panel, rows.toArray(new View[0]));
             } });
         } }).start();
     }
@@ -3086,8 +3110,104 @@ public class MainActivity extends Activity {
                 + "otherwise the maximum here may not be reached.";
     }
 
-    /** A control with a round (i) button after it that shows the explanation. */
+    // ---- inline panels: what used to be pop-ups opens right on the settings page ----
+    LinearLayout inlinePanel() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setVisibility(View.GONE);
+        p.setPadding(dp(8), 0, 0, dp(8));
+        return p;
+    }
+
+    void fillPanel(LinearLayout p, View... views) {
+        p.removeAllViews();
+        for (View v : views) if (v != null) p.addView(v);
+        styleSettings(p);
+        p.setVisibility(View.VISIBLE);
+    }
+
+    void togglePanel(LinearLayout p, Runnable fill) {
+        if (p.getVisibility() == View.VISIBLE) { p.setVisibility(View.GONE); return; }
+        fill.run();
+    }
+
+    TextView note(String text, int color) {
+        TextView t = new TextView(this);
+        t.setTag("keep");
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        t.setTypeface(Fonts.regular);
+        t.setTextColor(color);
+        t.setLineSpacing(dp(3), 1f);
+        t.setPadding(0, dp(10), 0, dp(10));
+        return t;
+    }
+
+    /** One tappable line in an inline list; the current choice is highlighted. */
+    TextView choiceRow(String text, Typeface tf, boolean selected, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setTag("keep");
+        t.setText((selected ? "\u2713  " : "     ") + text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTypeface(tf != null ? tf : Fonts.regular);
+        t.setTextColor(selected ? C_ACCENT : C_TEXT);
+        t.setMinHeight(dp(60));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(16), dp(6), dp(16), dp(6));
+        t.setBackgroundDrawable(roundedBg(selected ? 0xFF262626 : 0xFF181818));
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(4);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    /** Big HH:MM with − / + for hours and minutes (5-minute steps), instead of a time-picker pop-up. */
+    View timeRow(final int[] minutes) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView hh = new TextView(this), mm = new TextView(this), colon = new TextView(this);
+        for (TextView t : new TextView[] { hh, mm, colon }) {
+            t.setTag("keep");
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
+            t.setTypeface(Fonts.bold);
+            t.setTextColor(C_TEXT);
+            t.setGravity(Gravity.CENTER);
+        }
+        colon.setText(":");
+        final Runnable show = new Runnable() { public void run() {
+            hh.setText(String.format(Locale.US, "%02d", minutes[0] / 60));
+            mm.setText(String.format(Locale.US, "%02d", minutes[0] % 60));
+        } };
+        show.run();
+        int[] steps = { -60, 60, -5, 5 };
+        android.widget.Button[] b = new android.widget.Button[4];
+        for (int i = 0; i < 4; i++) {
+            final int st = steps[i];
+            b[i] = new android.widget.Button(this);
+            b[i].setText(st < 0 ? "\u2212" : "+");
+            b[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                int m = minutes[0];
+                if (Math.abs(st) == 5) m = (m / 5) * 5 + (m % 5 != 0 && st < 0 ? 5 : 0); // snap to 5 minutes
+                minutes[0] = ((m + st) % 1440 + 1440) % 1440;
+                show.run();
+            } });
+        }
+        row.addView(b[0], new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(hh, new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(b[1], new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(colon, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(b[2], new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(mm, new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(b[3], new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    /** A control with a round (i) button after it; tapping (i) opens the explanation below it. */
     View withInfo(View control, final String title, final String text) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3104,14 +3224,25 @@ public class MainActivity extends Activity {
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         g.setStroke(dp(2), C_GRAY);
         i.setBackgroundDrawable(g);
-        i.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { info(title, text); } });
+        final TextView body = note(text, C_GRAY);
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        body.setPadding(dp(16), dp(12), dp(16), dp(14));
+        body.setBackgroundDrawable(roundedBg(0xFF1E1E1E));
+        body.setVisibility(View.GONE);
+        i.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            body.setVisibility(body.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        } });
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(44), dp(44));
         il.leftMargin = dp(10);
         row.addView(i, il);
+        wrap.addView(row);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = dp(6);
+        wrap.addView(body, bl);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rl.bottomMargin = dp(6);
-        row.setLayoutParams(rl);
-        return row;
+        wrap.setLayoutParams(rl);
+        return wrap;
     }
 
     /** Framed info panel for settings pages (keeps its own style). */
@@ -3407,7 +3538,13 @@ public class MainActivity extends Activity {
         return new java.io.File(dir, "yamaremo-settings.json");
     }
 
-    void exportSettings() {
+    void showStatus(TextView t, String text, int color) {
+        t.setText(text);
+        t.setTextColor(color);
+        t.setVisibility(View.VISIBLE);
+    }
+
+    void exportSettings(TextView status) {
         java.io.File f = backupFile();
         try {
             JSONObject all = new JSONObject();
@@ -3421,14 +3558,14 @@ public class MainActivity extends Activity {
             out.write(new JSONObject().put("app", "yamaremo-kiosk").put("version", versionName()).put("settings", all)
                     .toString(2).getBytes("UTF-8"));
             out.close();
-            info("Settings exported", "Saved " + all.length() + " settings to\n" + f.getAbsolutePath()
-                    + "\n\nCopy this file to keep it, or to set up another tablet (put it in the same place there and tap Import).");
+            showStatus(status, "Exported " + all.length() + " settings to " + f.getAbsolutePath()
+                    + "\nCopy this file to keep it, or to set up another tablet (put it in the same place there and tap Import).", C_TEXT);
         } catch (Exception e) {
-            info("Export failed", e.getClass().getSimpleName() + ": " + e.getMessage());
+            showStatus(status, "Export failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), C_RED);
         }
     }
 
-    void importSettings() {
+    void importSettings(TextView status) {
         java.io.File f = backupFile();
         try {
             java.io.FileInputStream in = new java.io.FileInputStream(f);
@@ -3456,9 +3593,9 @@ public class MainActivity extends Activity {
             toast("Imported " + count + " settings");
             recreate();
         } catch (java.io.FileNotFoundException e) {
-            info("Nothing to import", "No backup found at\n" + f.getAbsolutePath());
+            showStatus(status, "Nothing to import: no backup found at " + f.getAbsolutePath(), C_AMBER);
         } catch (Exception e) {
-            info("Import failed", e.getClass().getSimpleName() + ": " + e.getMessage());
+            showStatus(status, "Import failed: " + e.getClass().getSimpleName() + ": " + e.getMessage(), C_RED);
         }
     }
 
