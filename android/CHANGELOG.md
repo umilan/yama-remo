@@ -1,5 +1,11 @@
 # Android kiosk app — changelog
 
+## 1.65 (versionCode 80)
+- Extra dim: darker than the backlight minimum. A black layer over the whole app, set with a new
+  full-width slider under the chart (Settings → Brightness, 0–85 %, default 0 = off). Full strength at
+  the chart's dark-room point, fading out towards the bright point. Moving the slider previews it at
+  full strength for 1.5 s; the Test follows it live too.
+
 ## 1.64.1 (versionCode 79)
 - Fix: Test on the Brightness page did nothing visible (and the chart's live room-light line never
   moved): opening Settings dropped the links to the chart and test controls it had just built.

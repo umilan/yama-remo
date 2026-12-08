@@ -135,6 +135,14 @@ public class BrightnessCurve extends View {
         }
     }
 
+    /** 0 at or left of the dark-room point, 1 at or right of the bright one. */
+    float levelAt(float v) {
+        float n = nx(v), a = nx(x1), b = nx(x2);
+        if (n <= a) return 0;
+        if (n >= b) return 1;
+        return (n - a) / (b - a);
+    }
+
     /** Brightness % the curve gives for a reading. */
     float valueAt(float v) {
         float n = nx(v), a = nx(x1), b = nx(x2);

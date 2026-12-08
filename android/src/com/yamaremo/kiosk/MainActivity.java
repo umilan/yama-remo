@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     static final String PREF_ART_LEVEL = "art_level";        // its visibility, %
     static final String PREF_DIM_CAMERA = "autodim_camera"; // old (≤1.63): camera allowed
     static final String PREF_DIM_SOURCE = "autodim_source"; // "sensor" or "camera"
+    static final String PREF_EXTRA_DIM = "extra_dim";        // % black layer in a dark room, below the backlight minimum
     static final String PREF_NIGHT_LUX = "night_lux";        // light sensor: night below this many lux
     static final String PREF_NIGHT_CAM = "night_cam";        // camera: night below this frame brightness (0-255)
     static final String PREF_NIGHT_BRIGHT = "night_brightness"; // screen backlight at night, %
@@ -201,6 +202,11 @@ public class MainActivity extends Activity {
         artView.setVisibility(View.GONE);
         frame.addView(artView, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(buildUi(), new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // extra dim: a black layer over everything, for darker than the backlight can go
+        dimOverlay = new View(this);
+        dimOverlay.setBackgroundColor(0xFF000000);
+        dimOverlay.setAlpha(0f);
+        frame.addView(dimOverlay, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         contentRoot = frame;
         setContentView(contentRoot);
         autoDim = new AutoDim(this, new AutoDim.Listener() {
@@ -1726,6 +1732,7 @@ public class MainActivity extends Activity {
         final CheckBox offCb = new CheckBox(this);
         final CheckBox sleepCb = new CheckBox(this);
         final EditText sleepMinEdit = new EditText(this);
+        final EditText extraDimEdit = new EditText(this);
         final int[] offMin = { prefs.getInt(PREF_OFF_MIN, 60) };
         final CheckBox wakeWdCb = new CheckBox(this);
         final EditText wakeVolEdit = new EditText(this);
@@ -1843,7 +1850,7 @@ public class MainActivity extends Activity {
             int availW = (contentRoot.getWidth() > 0 ? contentRoot.getWidth() : getResources().getDisplayMetrics().widthPixels)
                     - dp(250 + 28 + 96); // sidebar + page padding
             // fits the height (page padding + title) and leaves ~290 dp beside it for the controls
-            curve.maxSide = Math.max(dp(220), Math.min(avail - dp(20 + 40 + 62), availW - dp(290)));
+            curve.maxSide = Math.max(dp(220), Math.min(avail - dp(20 + 40 + 62 + 112), availW - dp(290))); // 112: extra-dim slider
             brightnessCurve = curve;
             curveHolder[0] = curve;
 
@@ -1906,6 +1913,32 @@ public class MainActivity extends Activity {
             side.addView(reading);
             chartRow.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             box.addView(chartRow);
+
+            // extra dim, full width under the chart
+            TextView edl = new TextView(this);
+            edl.setText("Extra dim in a dark room");
+            edl.setPadding(0, dp(4), 0, 0);
+            box.addView(edl);
+            extraDimEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            extraDimEdit.setText(String.valueOf(prefs.getInt(PREF_EXTRA_DIM, 0)));
+            extraDimLive = prefs.getInt(PREF_EXTRA_DIM, 0);
+            extraDimEdit.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+                public void onTextChanged(CharSequence a, int b, int c, int d) { }
+                public void afterTextChanged(android.text.Editable ed) {
+                    try { extraDimLive = Math.max(0, Math.min(MAX_EXTRA_DIM, Integer.parseInt(ed.toString().trim()))); }
+                    catch (NumberFormatException e) { return; }
+                    previewExtraDim();
+                }
+            });
+            box.addView(withInfo(sliderRow(extraDimEdit, 0, MAX_EXTRA_DIM), "Extra dim",
+                    "Android can't turn the backlight below its minimum. This lays a black layer over the app "
+                    + "to make it darker still, down to " + (100 - MAX_EXTRA_DIM) + " % of the minimum.\n\n"
+                    + "The value is the strength in a dark room (at the left point of the chart); it fades out "
+                    + "towards the right point, so a bright room gets none. 0 = off.\n\n"
+                    + "While you move the slider the screen shows it at full strength for a moment.\n\n"
+                    + "Black areas still glow a little: that is the backlight itself, which only a lower "
+                    + "backlight could fix."));
             testBtn = testB;
             testReading = reading;
 
@@ -2141,6 +2174,7 @@ public class MainActivity extends Activity {
                             if (Build.VERSION.SDK_INT < 19) e.putBoolean(PREF_HIDE_NAV, hideNavCb.isChecked());
                             e.putBoolean(PREF_CLOCK_SAFE, clockSafeCb.isChecked());
                             e.putBoolean(PREF_AUTODIM, dimCb.isChecked());
+                            e.putInt(PREF_EXTRA_DIM, intOf(extraDimEdit, 0, MAX_EXTRA_DIM, prefs.getInt(PREF_EXTRA_DIM, 0)));
                             e.putInt(PREF_VOL_LIMIT, intOf(volLimitEdit, 1, 100, prefs.getInt(PREF_VOL_LIMIT, 100)));
                             e.putBoolean(PREF_WAKE_ON, wakeCb.isChecked());
                             e.putBoolean(PREF_OFF_ON, offCb.isChecked());
@@ -2332,6 +2366,7 @@ public class MainActivity extends Activity {
 
     void closeSettings() {
         ui.removeCallbacks(settingsIdle);
+        boolean wasOpen = settingsScreen != null;
         if (dimTest) stopDimTest();
         brightnessCurve = null;
         testReading = null;
@@ -2342,6 +2377,7 @@ public class MainActivity extends Activity {
         imm.hideSoftInputFromWindow(settingsScreen.getWindowToken(), 0);
         ((ViewGroup) settingsScreen.getParent()).removeView(settingsScreen);
         settingsScreen = null;
+        if (wasOpen) { extraDimLive = -1; previewing = false; ui.removeCallbacks(endPreview); applyExtraDim(dimLevelNow); }
         hideSystemBars();
     }
 
@@ -2449,6 +2485,7 @@ public class MainActivity extends Activity {
         settingsSave = save;
         ((ViewGroup) contentRoot).addView(screen, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (dimOverlay != null) dimOverlay.bringToFront(); // the extra dim covers settings too (to see it while testing)
         items.get(0).performClick();
         holder.requestFocus();
         touchSettings(); // start the 5-minute idle timer
@@ -3065,6 +3102,7 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 lp.screenBrightness = Math.max(0.01f, bc.valueAt(value) / 100f);
                 getWindow().setAttributes(lp);
+                applyExtraDim(bc.levelAt(value));
             }
             return;
         }
@@ -3087,10 +3125,39 @@ public class MainActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = Math.max(0.01f, (min + f * (max - min)) / 100f);
         getWindow().setAttributes(lp);
+        applyExtraDim(f);
         if (contentRoot != null && contentRoot.getAlpha() != 1f) contentRoot.animate().alpha(1f).setDuration(1500);
     }
 
+    // ---- extra dim (black layer) ----
+    static final int MAX_EXTRA_DIM = 85;
+    View dimOverlay;
+    int extraDimLive = -1;  // the slider's value while settings are open, -1 = use the saved one
+    float dimLevelNow = 1f; // 0 = dark room, 1 = bright, as last applied
+
+    int extraDim() { return settingsOpen() && extraDimLive >= 0 ? extraDimLive : prefs.getInt(PREF_EXTRA_DIM, 0); }
+
+    /** Layer strength for a light level: full in a dark room, none at the bright point. */
+    void applyExtraDim(float f) {
+        dimLevelNow = f;
+        if (dimOverlay == null || previewing) return;
+        dimOverlay.setAlpha(extraDim() / 100f * Math.max(0f, Math.min(1f, 1f - f)));
+    }
+
+    boolean previewing;
+    final Runnable endPreview = new Runnable() { public void run() { previewing = false; applyExtraDim(dimLevelNow); } };
+
+    /** Slider moved: show the full dark-room strength for a moment. */
+    void previewExtraDim() {
+        if (dimOverlay == null) return;
+        previewing = true;
+        dimOverlay.setAlpha(extraDim() / 100f);
+        ui.removeCallbacks(endPreview);
+        ui.postDelayed(endPreview, 1500);
+    }
+
     void clearAutoBrightness() {
+        applyExtraDim(1f);
         night = false;
         lastLevel = -1;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
