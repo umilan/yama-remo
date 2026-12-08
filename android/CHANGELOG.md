@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.67 (versionCode 82)
+- Edge gesture for extra dim: drag up/down along the left or right edge (outer tenth of the screen) to
+  set the extra dim; down = darker. Works on the live screen and the clock (also with the speaker off).
+  A white bar at that edge shows the level; the screen shows it at full strength while dragging and
+  for 1.5 s after. Volume swipes keep the rest of the screen.
+- The extra-dim slider in Settings → Brightness is white.
+
 ## 1.66 (versionCode 81)
 - Settings → Diagnostics shows the log directly on the page (status lines, then events, newest first),
   with Refresh and Clear log buttons. No more pop-up.

@@ -207,6 +207,9 @@ public class MainActivity extends Activity {
         dimOverlay.setBackgroundColor(0xFF000000);
         dimOverlay.setAlpha(0f);
         frame.addView(dimOverlay, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        edgeBar = new EdgeDimBar(this);
+        edgeBar.setVisibility(View.GONE);
+        frame.addView(edgeBar, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         contentRoot = frame;
         setContentView(contentRoot);
         autoDim = new AutoDim(this, new AutoDim.Listener() {
@@ -331,7 +334,43 @@ public class MainActivity extends Activity {
 
     // swipes anywhere on the playing screen: drag up/down = volume, swipe right/left = next/previous
     float gx0, gy0, gStepY;
-    int gMode;          // 0 undecided, 1 volume drag, 2 horizontal swipe, -1 not a swipe (e.g. on the dots)
+    int gMode;          // 0 undecided, 1 volume drag, 2 horizontal swipe, 3 extra dim (screen edge), -1 not a swipe
+    boolean gNormal, gEdge; // volume/next/previous allowed; touch started on the left or right tenth
+    int edgeDimStart;
+    EdgeDimBar edgeBar;
+    final Runnable hideEdgeBar = new Runnable() { public void run() {
+        edgeBar.animate().alpha(0f).setDuration(400).setListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator an) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator an) { if (!cancelled) edgeBar.setVisibility(View.GONE); }
+        });
+    } };
+
+    /** Drag along the left or right edge: down = darker (more extra dim), up = less. */
+    void edgeDim(float dy, boolean done) {
+        float h = Math.max(1, contentRoot.getHeight());
+        int v = Math.round(edgeDimStart + dy / (h * 0.5f) * MAX_EXTRA_DIM);
+        v = Math.max(0, Math.min(MAX_EXTRA_DIM, v));
+        if (v != prefs.getInt(PREF_EXTRA_DIM, 0) || done) prefs.edit().putInt(PREF_EXTRA_DIM, v).commit();
+        // show it at full strength while dragging, then back to what the room light gives
+        previewing = true;
+        dimOverlay.setAlpha(v / 100f);
+        ui.removeCallbacks(endPreview);
+        ui.removeCallbacks(hideEdgeBar);
+        edgeBar.animate().cancel();
+        edgeBar.right = gx0 > contentRoot.getWidth() / 2f;
+        edgeBar.value = v / (float) MAX_EXTRA_DIM;
+        edgeBar.label = v == 0 ? "Off" : v + " %";
+        edgeBar.setAlpha(1f);
+        edgeBar.setVisibility(View.VISIBLE);
+        edgeBar.bringToFront();
+        edgeBar.invalidate();
+        if (done) {
+            Diag.log("BRIGHTNESS", "extra dim set to " + v + " % by the edge gesture");
+            ui.postDelayed(endPreview, 1500);
+            ui.postDelayed(hideEdgeBar, 1500);
+        }
+    }
 
     /** Returns true while a swipe owns the gesture (the views below got ACTION_CANCEL). */
     boolean swipeGesture(android.view.MotionEvent e) {
@@ -339,18 +378,24 @@ public class MainActivity extends Activity {
         if (a == android.view.MotionEvent.ACTION_DOWN) {
             gx0 = e.getRawX(); gy0 = e.getRawY(); gStepY = gy0;
             lastActivityAt = System.currentTimeMillis(); // a touch counts as activity for the sleep timer
-            boolean enabled = prefs.getBoolean(PREF_GESTURES, true) && connected && powerOn && !clockShown;
+            boolean gestures = prefs.getBoolean(PREF_GESTURES, true);
+            boolean enabled = gestures && connected && powerOn && !clockShown;
             // dragging on the volume dots sets the volume directly, so leave that alone
-            gMode = enabled && !(volRow.getVisibility() == View.VISIBLE && inView(volBar, e)) ? 0 : -1;
+            gNormal = enabled && !(volRow.getVisibility() == View.VISIBLE && inView(volBar, e));
+            // the outer tenth on each side: extra dim (works on every screen, also the clock)
+            float w = contentRoot.getWidth();
+            gEdge = gestures && w > 0 && (gx0 < w * 0.1f || gx0 > w * 0.9f);
+            gMode = gNormal || gEdge ? 0 : -1;
             return false;
         }
         if (gMode < 0) return false;
         float dx = e.getRawX() - gx0, dy = e.getRawY() - gy0, slop = dp(16);
         if (a == android.view.MotionEvent.ACTION_MOVE) {
             if (gMode == 0) {
-                if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) gMode = 1;
-                else if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) gMode = 2;
-                if (gMode == 0) return false;
+                if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) gMode = gEdge ? 3 : (gNormal ? 1 : -1);
+                else if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) gMode = gNormal ? 2 : -1;
+                if (gMode <= 0) return false;
+                if (gMode == 3) { edgeDimStart = prefs.getInt(PREF_EXTRA_DIM, 0); gy0 = e.getRawY(); dy = 0; }
                 gStepY = e.getRawY();
                 swallowGesture = false;
                 android.view.MotionEvent c = android.view.MotionEvent.obtain(e);
@@ -366,6 +411,7 @@ public class MainActivity extends Activity {
                 playBox.setTranslationX(x);
                 playBox.setAlpha(1f - Math.min(0.6f, Math.abs(x) / w));
             }
+            if (gMode == 3) edgeDim(dy, false);
             if (gMode == 1) {
                 // volume goes down faster than up: finger distance per volume step
                 float stepUp = dp(16), stepDown = dp(5);
@@ -378,6 +424,7 @@ public class MainActivity extends Activity {
         if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
             int m = gMode;
             gMode = -1;
+            if (m == 3) edgeDim(dy, true);
             if (m == 2) {
                 boolean commit = a == android.view.MotionEvent.ACTION_UP && Math.abs(dx) > dp(60);
                 if (commit && !isLineIn(input)) slideTo(dx > 0 ? +1 : -1); // swipe left = next, right = previous
@@ -1931,12 +1978,18 @@ public class MainActivity extends Activity {
                     previewExtraDim();
                 }
             });
-            box.addView(withInfo(sliderRow(extraDimEdit, 0, MAX_EXTRA_DIM), "Extra dim",
+            View edRow = sliderRow(extraDimEdit, 0, MAX_EXTRA_DIM);
+            android.widget.SeekBar edSb = (android.widget.SeekBar) ((ViewGroup) edRow).getChildAt(0);
+            edSb.getProgressDrawable().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+            if (Build.VERSION.SDK_INT >= 16) edSb.getThumb().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+            box.addView(withInfo(edRow, "Extra dim",
                     "Android can't turn the backlight below its minimum. This lays a black layer over the app "
                     + "to make it darker still, down to " + (100 - MAX_EXTRA_DIM) + " % of the minimum.\n\n"
                     + "The value is the strength in a dark room (at the left point of the chart); it fades out "
                     + "towards the right point, so a bright room gets none. 0 = off.\n\n"
                     + "While you move the slider the screen shows it at full strength for a moment.\n\n"
+                    + "On the live screen and the clock: drag up or down along the left or right edge "
+                    + "(outer tenth of the screen) to change it; down = darker.\n\n"
                     + "Black areas still glow a little: that is the backlight itself, which only a lower "
                     + "backlight could fix."));
             testBtn = testB;
