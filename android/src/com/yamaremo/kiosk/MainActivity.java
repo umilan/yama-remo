@@ -1987,6 +1987,7 @@ public class MainActivity extends Activity {
                     + "to make it darker still, down to " + (100 - MAX_EXTRA_DIM) + " % of the minimum.\n\n"
                     + "The value is the strength in a dark room (at the left point of the chart); it fades out "
                     + "towards the right point, so a bright room gets none. 0 = off.\n\n"
+                    + "With Auto brightness off it is always on at this strength.\n\n"
                     + "While you move the slider the screen shows it at full strength for a moment.\n\n"
                     + "On the live screen and the clock: drag up or down along the left or right edge "
                     + "(outer tenth of the screen) to change it; down = darker.\n\n"
@@ -3208,7 +3209,9 @@ public class MainActivity extends Activity {
     void applyExtraDim(float f) {
         dimLevelNow = f;
         if (dimOverlay == null || previewing) return;
-        dimOverlay.setAlpha(extraDim() / 100f * Math.max(0f, Math.min(1f, 1f - f)));
+        // auto brightness off: no room light to go by, so the extra dim is simply on at its set strength
+        float k = prefs.getBoolean(PREF_AUTODIM, true) || dimTest ? Math.max(0f, Math.min(1f, 1f - f)) : 1f;
+        dimOverlay.setAlpha(extraDim() / 100f * k);
     }
 
     boolean previewing;

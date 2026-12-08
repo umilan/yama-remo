@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.67.1 (versionCode 83)
+- Extra dim works with Auto brightness off too: then it is always on at its set strength (slider or
+  edge gesture), on top of Android's own brightness.
+
 ## 1.67 (versionCode 82)
 - Edge gesture for extra dim: drag up/down along the left or right edge (outer tenth of the screen) to
   set the extra dim; down = darker. Works on the live screen and the clock (also with the speaker off).
