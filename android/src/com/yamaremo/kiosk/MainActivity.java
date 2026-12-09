@@ -171,6 +171,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         Diag.init(getApplicationContext());
+        final String crash = Diag.lastCrash();
         Diag.log("APP", "started v" + versionName() + ", speaker IP " + (ip().length() > 0 ? ip() : "not set"));
         Fonts.apply(this, prefs.getString(PREF_FONT, "default"));
         Fonts.scale = prefs.getFloat(PREF_TEXT_SCALE, 1f);
@@ -216,6 +217,13 @@ public class MainActivity extends Activity {
             public void onReading(String source, float value) { onLight(source, value); }
         });
         render();
+        // the app crashed last time: show why (once), so it can be reported
+        if (crash != null && !crash.equals(prefs.getString("crash_shown", ""))) {
+            prefs.edit().putString("crash_shown", crash).commit();
+            ui.postDelayed(new Runnable() { public void run() {
+                showErrorPage("The app stopped last time (now version " + versionName() + ")", crash.replace(" | ", "\n"));
+            } }, 800);
+        }
         if (TextUtils.isEmpty(ip())) ui.postDelayed(new Runnable() {
             public void run() { showSettings(false); }
         }, 400);
@@ -1714,6 +1722,68 @@ public class MainActivity extends Activity {
     // Settings / kiosk exit
     // ------------------------------------------------------------------
     void showSettings(final boolean admin) {
+        try {
+            showSettingsUnsafe(admin);
+        } catch (Throwable t) {
+            settingsFailed(t);
+        }
+    }
+
+    /** Settings could not be built or shown: report it on a plain page instead of crashing. */
+    void settingsFailed(Throwable t) {
+        java.io.StringWriter sw = new java.io.StringWriter();
+        t.printStackTrace(new java.io.PrintWriter(sw));
+        String trace = sw.toString();
+        Diag.log("CRASH", "settings: " + (trace.length() > 1500 ? trace.substring(0, 1500) : trace).replace("\n", " | "));
+        try { if (settingsScreen != null) ((ViewGroup) settingsScreen.getParent()).removeView(settingsScreen); } catch (Throwable ignored) { }
+        settingsScreen = null;
+        showErrorPage("Settings hit an error (version " + versionName() + ")", trace);
+    }
+
+    /** Plain full-screen report (no fancy views, so it can't fail the same way), with a way out. */
+    void showErrorPage(String title, String trace) {
+        final android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        screen.setBackgroundColor(C_BG);
+        screen.setClickable(true);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(28), dp(20), dp(28), dp(20));
+        TextView h = new TextView(this);
+        h.setText(title);
+        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        h.setTypeface(Fonts.bold);
+        h.setTextColor(C_TEXT);
+        col.addView(h);
+        TextView x = new TextView(this);
+        x.setText("Please send a photo of this screen.\n\n" + trace);
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        x.setTypeface(Typeface.MONOSPACE);
+        x.setTextColor(C_GRAY);
+        x.setPadding(0, dp(12), 0, dp(12));
+        col.addView(x);
+        LinearLayout btns = new LinearLayout(this);
+        String[] labels = { "Close", "Check for updates", "Leave kiosk" };
+        for (int i = 0; i < labels.length; i++) {
+            final int k = i;
+            android.widget.Button b = new android.widget.Button(this);
+            b.setText(labels[i]);
+            b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                try { ((ViewGroup) screen.getParent()).removeView(screen); } catch (Throwable ignored) { }
+                if (k == 1) checkForUpdates(true);
+                if (k == 2) leaveKiosk();
+                hideSystemBars();
+            } });
+            btns.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1f));
+        }
+        col.addView(btns);
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        sc.addView(col);
+        screen.addView(sc);
+        ((ViewGroup) contentRoot).addView(screen, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    void showSettingsUnsafe(final boolean admin) {
         final String pin = prefs.getString(PREF_PIN, "");
         if (admin && !TextUtils.isEmpty(pin)) {
             // PIN on its own settings-style page (no pop-up); no "Leave kiosk" before it is entered
@@ -1730,7 +1800,10 @@ public class MainActivity extends Activity {
             final android.widget.Button ok = new android.widget.Button(this);
             ok.setText("Unlock settings");
             final Runnable check = new Runnable() { public void run() {
-                if (pin.equals(pe.getText().toString())) { settingsDialog(true); return; }
+                if (pin.equals(pe.getText().toString())) {
+                    try { settingsDialog(true); } catch (Throwable t) { settingsFailed(t); }
+                    return;
+                }
                 Diag.log("SETTINGS", "wrong PIN entered");
                 err.setText("Wrong PIN");
                 err.setVisibility(View.VISIBLE);
@@ -2565,7 +2638,8 @@ public class MainActivity extends Activity {
         }
         for (LinearLayout pg : pages) styleSettings(pg);
 
-        final android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        final SafeFrame screen = new SafeFrame(this);
+        screen.onError = new SafeFrame.OnError() { public void onError(Throwable t) { settingsFailed(t); } };
         screen.setBackgroundColor(C_BG);
         screen.setClickable(true); // nothing underneath reacts
         LinearLayout body = new LinearLayout(this);

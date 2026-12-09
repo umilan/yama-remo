@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.70.1 (versionCode 89)
+- Settings crashed on the tablet (Android 4.2) when opened; it doesn't happen on Android 5 or 14, so
+  the cause isn't known yet. Now any error while opening, laying out or drawing Settings is caught
+  and shown on a plain page with the error details and Close / Check for updates / Leave kiosk,
+  instead of closing the app.
+- After the app stops unexpectedly, the next start shows the reason once (from the diagnostics log).
+
 ## 1.70 (versionCode 88)
 - Settings save immediately: every change is stored a moment after the touch or typing ends, on every
   page (Brightness too). No more lost changes when settings close by themselves after 5 minutes.

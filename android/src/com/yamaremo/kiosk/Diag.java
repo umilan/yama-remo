@@ -60,6 +60,12 @@ final class Diag {
         save();
     }
 
+    /** The newest CRASH entry, or null. */
+    static synchronized String lastCrash() {
+        for (int i = lines.size() - 1; i >= 0; i--) if (lines.get(i).contains("  CRASH: ")) return lines.get(i);
+        return null;
+    }
+
     /** Newest first. */
     static synchronized String text() {
         StringBuilder sb = new StringBuilder();
