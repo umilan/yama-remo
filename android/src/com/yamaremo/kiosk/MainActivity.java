@@ -2490,7 +2490,8 @@ public class MainActivity extends Activity {
         for (View v : children) {
             if (page == null || "section".equals(v.getTag())) {
                 String title = "section".equals(v.getTag()) ? ((TextView) v).getText().toString() : (admin ? "General" : "Speaker");
-                names.add(title.substring(0, 1) + title.substring(1).toLowerCase(Locale.getDefault()));
+                // "WAKE-UP RADIO" -> "Wake-up radio"; short abbreviations like "PIN" stay as they are
+                names.add(title.length() <= 3 ? title : title.substring(0, 1) + title.substring(1).toLowerCase(Locale.getDefault()));
                 page = new LinearLayout(this);
                 page.setOrientation(LinearLayout.VERTICAL);
                 pages.add(page);
@@ -2500,6 +2501,7 @@ public class MainActivity extends Activity {
                 h.setTypeface(Fonts.bold);
                 h.setTextColor(C_TEXT);
                 h.setPadding(0, 0, 0, dp(12));
+                h.setTag("keep"); // styleSettings must not shrink the page title to body text
                 page.addView(h);
                 if ("section".equals(v.getTag())) continue;
             }

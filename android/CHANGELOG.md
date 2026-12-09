@@ -1,5 +1,11 @@
 # Android kiosk app — changelog
 
+## 1.68.1 (versionCode 85)
+- Fix: settings page titles ("General", "Brightness", …) were drawn as small grey body text instead of
+  the large bold heading. The PIN page is titled "PIN" (was "Pin").
+- Screenshots of every screen in `android/screenshots/`, rendered from the real app by
+  `android/tools/screenshots/run.sh` (Robolectric + a fake speaker).
+
 ## 1.68 (versionCode 84)
 - Settings without pop-ups; everything opens on the page:
   - PIN: its own settings-style page with the keyboard up (no Leave kiosk before the PIN).

@@ -1,0 +1,35 @@
+// Renders the real app screens to PNG with Robolectric (Android 14 framework on the JVM, native graphics).
+// Run ./run.sh from this folder; see the comment there.
+plugins { id 'java' }
+repositories { mavenCentral() }
+// androidx.test lives on Google's Maven only; tiny stand-ins are in src/test/java/androidx
+configurations.all { exclude group: 'androidx.test'; exclude group: 'androidx.test.espresso' }
+def app = file('../..')
+sourceSets { main { java { srcDirs = ["$app/src", "$app/build/gen"] } } }
+def androidJar = files('/usr/lib/android-sdk/platforms/android-23/android.jar')
+dependencies {
+    compileOnly androidJar
+    testCompileOnly androidJar
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testRuntimeOnly 'org.robolectric:android-all:14-robolectric-10818077'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-nowarn'] }
+def cfg = file("$buildDir/robocfg")
+tasks.register('roboConfig') {
+    doLast {
+        def d = new File(cfg, 'com/android/tools'); d.mkdirs()
+        new File(d, 'test_config.properties').text =
+            "android_resource_apk=$app/build/unsigned.apk\nandroid_merged_manifest=$app/AndroidManifest.xml\nandroid_custom_package=com.yamaremo.kiosk\n"
+    }
+}
+sourceSets { test { resources { srcDir cfg } } }
+processTestResources.dependsOn roboConfig
+test {
+    systemProperty 'robolectric.graphicsMode', 'NATIVE'
+    systemProperty 'fake.dir', file('fake').absolutePath
+    systemProperty 'shots.dir', project.findProperty('shotsDir') ?: file('../../screenshots').absolutePath
+    testLogging { showStandardStreams = true; exceptionFormat 'full' }
+    maxHeapSize = '3g'
+    outputs.upToDateWhen { false }
+}
