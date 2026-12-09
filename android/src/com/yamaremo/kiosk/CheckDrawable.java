@@ -40,6 +40,7 @@ class CheckDrawable extends Drawable {
     @Override public boolean isStateful() { return true; }
 
     @Override protected boolean onStateChange(int[] state) {
+        if (state == null) return false; // Android 4.2 passes null while the checkbox is being set up
         boolean c = false, pr = false, en = false;
         for (int s : state) {
             if (s == android.R.attr.state_checked) c = true;

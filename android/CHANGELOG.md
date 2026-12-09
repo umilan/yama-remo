@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.70.2 (versionCode 90)
+- Fix: Settings crashed on Android 4.2 (since 1.69). The new checkbox drawing got an empty state list
+  from Android 4.2 while the checkbox was being set up (NullPointerException in CheckDrawable).
+
 ## 1.70.1 (versionCode 89)
 - Settings crashed on the tablet (Android 4.2) when opened; it doesn't happen on Android 5 or 14, so
   the cause isn't known yet. Now any error while opening, laying out or drawing Settings is caught
