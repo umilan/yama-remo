@@ -1,5 +1,15 @@
 # Android kiosk app — changelog
 
+## 1.70 (versionCode 88)
+- Settings save immediately: every change is stored a moment after the touch or typing ends, on every
+  page (Brightness too). No more lost changes when settings close by themselves after 5 minutes.
+  - Brightness: the auto brightness follows a changed curve, source or extra dim right away.
+  - X (or Back, or 5 minutes idle) now just closes and applies what needs it: new font or tabs rebuild
+    the screen, a new speaker IP reconnects, text size, layout options.
+  - "Cancel" is gone from the sidebar (there is nothing left to cancel).
+  - An incomplete speaker IP is still not saved; X shows why under the field (the rest is saved).
+- Settings are also saved when the app is paused or settings close another way (Leave kiosk, Update now).
+
 ## 1.69.1 (versionCode 87)
 - Extra dim edge bar (left/right edge on the live screen and the clock): the white part now fills from
   the bottom and shows the light that is left, like a brightness slider. Dragging down shrinks it.

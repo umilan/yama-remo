@@ -237,6 +237,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        flushAutosave();
         resumed = false;
         if (autoDim != null) autoDim.stop();
         if (dimTest) { dimTest = false; ui.removeCallbacks(testTick); if (testBtn != null) testBtn.setText("Test"); }
@@ -477,7 +478,13 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (settingsOpen()) { touchSettings(); return super.dispatchTouchEvent(e); } // no swipes / pinch in settings
+        if (settingsOpen()) { // no swipes / pinch in settings
+            touchSettings();
+            boolean r = super.dispatchTouchEvent(e);
+            int sa = e.getActionMasked();
+            if (sa == android.view.MotionEvent.ACTION_UP || sa == android.view.MotionEvent.ACTION_CANCEL) autosaveSettings();
+            return r;
+        }
         int a = e.getActionMasked();
         // two fingers: pinch scales the text; the views stop getting this gesture
         scaleDetector().onTouchEvent(e);
@@ -1003,7 +1010,7 @@ public class MainActivity extends Activity {
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() { public void run() {
             list.removeAllViews();
-            // the choice applies live to the summary; it is saved with the settings (X)
+            // the choice applies live to the summary and is saved right away; the tabs change when settings close
             StringBuilder sb = new StringBuilder();
             int n = 0;
             for (String id : order) if (on.contains(id) && n < MAX_TABS) { sb.append(n++ > 0 ? "," : "").append(id); }
@@ -2235,23 +2242,27 @@ public class MainActivity extends Activity {
             box.addView(health);
         }
 
-        final Runnable saveAction = new Runnable() {
-                    public void run() {
+        // Every change is saved right away (a moment after the touch or typing ends, see autosaveSettings);
+        // X, Back and the 5-minute idle close then apply what needs a rebuild or a reconnect.
+        final String openIp = ip(), openTabs = prefs.getString(PREF_TABS, DEFAULT_TABS), openFont = prefs.getString(PREF_FONT, "default");
+        final float openScale = Fonts.scale;
+        class Persist implements Runnable {
+            final boolean close;
+            Persist(boolean close) { this.close = close; }
+            public void run() {
                         SharedPreferences.Editor e = prefs.edit();
                         String newIp = ipEdit.getText().toString().trim();
-                        if (!validIp(newIp)) {
-                            // not saved: show why under the field, on its page
+                        boolean ipOk = validIp(newIp);
+                        if (ipOk) {
+                            ipErr.setVisibility(View.GONE);
+                            e.putString(PREF_IP, newIp);
+                        } else if (close) {
+                            // the other settings are saved; this one isn't: show why under the field, on its page
                             ipErr.setText("Not saved: \"" + newIp + "\" isn't a complete address. It needs four numbers "
                                     + "from 0 to 255 separated by dots, e.g. " + DEFAULT_IP + ".");
                             ipErr.setVisibility(View.VISIBLE);
-                            if (showFirstPage != null) showFirstPage.run();
-                            return;
                         }
-                        boolean ipChanged = !newIp.equals(ip());
-                        boolean fontChanged = false;
-                        boolean scaleChanged = false;
-                        boolean dimChanged = false;
-                        e.putString(PREF_IP, newIp);
+                        String dimBefore = dimPrefsKey(), artBefore = prefs.getBoolean(PREF_ART_BG, false) + "/" + prefs.getInt(PREF_ART_LEVEL, 35);
                         if (admin) {
                             e.putBoolean(PREF_SCREEN_ON, screenOn.isChecked());
                             e.putBoolean(PREF_BOOT, boot.isChecked());
@@ -2260,7 +2271,6 @@ public class MainActivity extends Activity {
                             e.putBoolean(PREF_COMPACT_VOLUME, compactVol.isChecked());
                             e.putBoolean(PREF_ART_BG, artCb.isChecked());
                             e.putInt(PREF_ART_LEVEL, intOf(artLevelEdit, 5, 80, prefs.getInt(PREF_ART_LEVEL, 35)));
-                            artUrl = "\u0000"; // reload/refresh the background with the new setting on the next poll
                             e.putBoolean(PREF_HIDE_LOCATION, hideLoc.isChecked());
                             e.putBoolean(PREF_FOLLOWER, followCb.isChecked());
                             e.putBoolean(PREF_GESTURES, gestCb.isChecked());
@@ -2274,10 +2284,7 @@ public class MainActivity extends Activity {
                             e.putBoolean(PREF_SLEEP_ON, sleepCb.isChecked());
                             e.putInt(PREF_SLEEP_MIN, intOf(sleepMinEdit, 5, 720, prefs.getInt(PREF_SLEEP_MIN, 60)));
                             e.putInt(PREF_OFF_MIN, offMin[0]);
-                            if (pendingTabs != null && !pendingTabs.equals(prefs.getString(PREF_TABS, DEFAULT_TABS))) {
-                                e.putString(PREF_TABS, pendingTabs);
-                                fontChanged = true; // rebuild the screen with the new tabs
-                            }
+                            if (pendingTabs != null) e.putString(PREF_TABS, pendingTabs);
                             e.putInt(PREF_WAKE_MIN, wakeMin[0]);
                             e.putBoolean(PREF_WAKE_WEEKDAYS, wakeWdCb.isChecked());
                             e.putInt(PREF_WAKE_PRESET, Integer.parseInt(wakeStation[0]));
@@ -2298,18 +2305,12 @@ public class MainActivity extends Activity {
                                 e.putInt(PREF_NIGHT_BRIGHT, Math.round(bc.y1));
                                 e.putInt(PREF_DAY_BRIGHT, Math.round(bc.y2));
                             }
-                            dimChanged = true;
                             try {
                                 int pct = Math.max(60, Math.min(400, Integer.parseInt(textScaleEdit.getText().toString().trim())));
                                 e.putFloat(PREF_TEXT_SCALE, pct / 100f);
                                 Fonts.scale = pct / 100f;
-                                scaleChanged = true;
                             } catch (NumberFormatException ignored) { }
-                            if (fontPick != null) {
-                                String newFont = Fonts.LIST[fontPick[0]][0];
-                                fontChanged = !newFont.equals(prefs.getString(PREF_FONT, "default"));
-                                e.putString(PREF_FONT, newFont);
-                            }
+                            if (fontPick != null) e.putString(PREF_FONT, Fonts.LIST[fontPick[0]][0]);
                             e.putBoolean(PREF_HIDE_ON, hideOn.isChecked());
                             int hs = prefs.getInt(PREF_HIDE_SECS, 10);
                             try { hs = Math.max(0, Math.min(3600, Integer.parseInt(hideSecsEdit.getText().toString().trim()))); }
@@ -2321,20 +2322,34 @@ public class MainActivity extends Activity {
                             e.putInt(PREF_FAIL_LIMIT, fl);
                         }
                         e.commit();
-                        if (fontChanged) { recreate(); return; } // rebuild all views in the new font
+                        boolean dimChanged = !dimBefore.equals(dimPrefsKey());
+                        if ((prefs.getBoolean(PREF_ART_BG, false) + "/" + prefs.getInt(PREF_ART_LEVEL, 35)).equals(artBefore) == false)
+                            artUrl = "\u0000"; // reload/refresh the background with the new setting on the next poll
+                        if (!close) {
+                            // live: the brightness follows the saved curve now (the Test keeps its own curve)
+                            if (dimChanged && !dimTest) { lastLevel = -1; startAutoDim(); if (lightValue >= 0) onLight(lightSource, lightValue); }
+                            return;
+                        }
+                        if (!ipOk && settingsOpen()) { if (showFirstPage != null) showFirstPage.run(); return; }
+                        if (!prefs.getString(PREF_TABS, DEFAULT_TABS).equals(openTabs) || !prefs.getString(PREF_FONT, "default").equals(openFont)) {
+                            recreate(); // rebuild all views in the new font / with the new tabs
+                            return;
+                        }
                         applyScreenOn();
                         applyLayoutPrefs();
-                        if (scaleChanged) applyTextScale();
+                        if (Fonts.scale != openScale) applyTextScale();
                         if (dimTest) stopDimTest();
-                        if (dimChanged) { lastLevel = -1; startAutoDim(); if (lightValue >= 0) onLight(lightSource, lightValue); }
+                        lastLevel = -1; startAutoDim(); if (lightValue >= 0) onLight(lightSource, lightValue);
                         wakeTransport();
-                        if (ipChanged) { everPolled = false; connected = false; failStreak = 0; speakerChecked = false; track = ""; artist = ""; input = ""; }
+                        if (!ip().equals(openIp)) { everPolled = false; connected = false; failStreak = 0; speakerChecked = false; track = ""; artist = ""; input = ""; }
                         render();
                         poll();
                         hideSystemBars();
                         closeSettings();
-                    }
-                };
+            }
+        }
+        final Runnable saveAction = new Persist(true);
+        final Runnable autosave = new Persist(false);
         // the update controls go first in General: "Check for updates" on top, then the URL field
         java.util.List<View> upd = new java.util.ArrayList<View>();
         for (int i = 0; i < box.getChildCount(); i++) {
@@ -2347,6 +2362,33 @@ public class MainActivity extends Activity {
         for (View v : upd) if ("update-result".equals(v.getTag())) box.addView(v, at++); // the check's result, under the button
         for (View v : upd) if (!(v instanceof android.widget.Button) && !"update-result".equals(v.getTag())) box.addView(v, at++);
         openSettingsScreen(box, admin, saveAction);
+        settingsAutosave = autosave;
+    }
+
+    /** All brightness settings in one string, to see whether a save changed any of them. */
+    String dimPrefsKey() {
+        return prefs.getBoolean(PREF_AUTODIM, true) + "/" + dimSource() + "/" + prefs.getInt(PREF_NIGHT_LUX, -1) + "/"
+                + prefs.getInt(PREF_BRIGHT_LUX, -1) + "/" + prefs.getInt(PREF_NIGHT_CAM, -1) + "/" + prefs.getInt(PREF_BRIGHT_CAM, -1) + "/"
+                + prefs.getInt(PREF_NIGHT_BRIGHT, -1) + "/" + prefs.getInt(PREF_DAY_BRIGHT, -1) + "/" + prefs.getInt(PREF_EXTRA_DIM, 0);
+    }
+
+    /** Saves the open settings (all of them) shortly after the last touch or keystroke. */
+    Runnable settingsAutosave;
+    boolean autosavePending;
+    final Runnable runAutosave = new Runnable() { public void run() {
+        autosavePending = false;
+        if (settingsOpen() && settingsAutosave != null) settingsAutosave.run();
+    } };
+    void autosaveSettings() {
+        ui.removeCallbacks(runAutosave);
+        autosavePending = settingsOpen() && settingsAutosave != null;
+        if (autosavePending) ui.postDelayed(runAutosave, 400);
+    }
+    /** A save still waiting: do it now (app paused, settings closing). */
+    void flushAutosave() {
+        if (!autosavePending) return;
+        ui.removeCallbacks(runAutosave);
+        runAutosave.run();
     }
 
     View scroll(View v) {
@@ -2452,11 +2494,12 @@ public class MainActivity extends Activity {
     boolean settingsOpen() { return settingsScreen != null; }
 
     static final long SETTINGS_IDLE_MS = 5 * 60 * 1000;
-    /** Nothing touched in settings for 5 minutes: back to the live screen (unsaved changes are dropped). */
+    /** Nothing touched in settings for 5 minutes: back to the live screen (the settings are already saved). */
     final Runnable settingsIdle = new Runnable() { public void run() {
         if (!settingsOpen()) return;
-        closeSettings();
-        Diag.log("SETTINGS", "closed after 5 minutes without a touch (not saved)");
+        if (settingsSave != null) settingsSave.run(); // applies what needs it, like X
+        if (settingsOpen()) closeSettings();
+        Diag.log("SETTINGS", "closed after 5 minutes without a touch");
     } };
 
     void touchSettings() {
@@ -2465,6 +2508,8 @@ public class MainActivity extends Activity {
     }
 
     void closeSettings() {
+        flushAutosave(); // nothing is lost, whoever closes the settings (Leave kiosk, Update now, …)
+        settingsAutosave = null;
         ui.removeCallbacks(settingsIdle);
         boolean wasOpen = settingsScreen != null;
         if (dimTest) stopDimTest();
@@ -2555,10 +2600,6 @@ public class MainActivity extends Activity {
         }
         View spacer = new View(this);
         side.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
-        TextView cancel = sideItem("Cancel");
-        cancel.setTextColor(C_DIM);
-        cancel.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeSettings(); } });
-        side.addView(cancel);
         if (admin) {
             TextView leave = sideItem("Leave kiosk");
             leave.setTextColor(C_DIM);
@@ -2573,7 +2614,7 @@ public class MainActivity extends Activity {
         body.addView(content, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         screen.addView(body, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // X: always visible in the top-right corner; saves and closes
+        // X: always visible in the top-right corner; closes (everything is already saved) and applies
         Btn x = new Btn(this);
         x.label = "\u2715";
         x.textSize = 30;
@@ -2619,6 +2660,8 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    final java.util.Set<View> autosaveFields = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<View, Boolean>());
+
     /** Big, app-styled controls: applied to every view of a settings page. */
     void styleSettings(View v) {
         if ("keep".equals(v.getTag())) return; // views with their own style (info boxes)
@@ -2637,6 +2680,13 @@ public class MainActivity extends Activity {
             e.setHintTextColor(C_DIM);
             e.setTypeface(Fonts.regular);
             e.setMinHeight(dp(64));
+            if (autosaveFields.add(e)) { // typing saves too (one listener per field)
+                e.addTextChangedListener(new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+                    public void onTextChanged(CharSequence c, int a, int b, int d) { }
+                    public void afterTextChanged(android.text.Editable ed) { autosaveSettings(); }
+                });
+            }
         } else if (v instanceof android.widget.Button) {
             android.widget.Button b = (android.widget.Button) v;
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
