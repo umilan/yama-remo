@@ -2007,9 +2007,6 @@ public class MainActivity extends Activity {
                 }
             });
             View edRow = sliderRow(extraDimEdit, 0, MAX_EXTRA_DIM);
-            android.widget.SeekBar edSb = (android.widget.SeekBar) ((ViewGroup) edRow).getChildAt(0);
-            edSb.getProgressDrawable().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
-            if (Build.VERSION.SDK_INT >= 16) edSb.getThumb().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
             box.addView(withInfo(edRow, "Extra dim",
                     "Android can't turn the backlight below its minimum. This lays a black layer over the app "
                     + "to make it darker still, down to " + (100 - MAX_EXTRA_DIM) + " % of the minimum.\n\n"
@@ -2394,6 +2391,7 @@ public class MainActivity extends Activity {
     android.widget.SeekBar slider(final EditText field, final int min, final int max) {
         final android.widget.SeekBar sb = new android.widget.SeekBar(this);
         sb.setMax(max - min);
+        whiteSlider(sb);
         final boolean[] syncing = { false };
         Runnable fromField = new Runnable() { public void run() {
             try {
@@ -2421,6 +2419,19 @@ public class MainActivity extends Activity {
             public void onStopTrackingTouch(android.widget.SeekBar b) { }
         });
         return sb;
+    }
+
+    /** White instead of Holo blue: the filled part of the line and the knob; the grey track stays. */
+    static void whiteSlider(android.widget.SeekBar sb) {
+        android.graphics.PorterDuff.Mode in = android.graphics.PorterDuff.Mode.SRC_IN;
+        android.graphics.drawable.Drawable pd = sb.getProgressDrawable();
+        if (pd != null) {
+            pd = pd.mutate(); // the theme's drawable is shared; tint only this one
+            android.graphics.drawable.Drawable fill = pd instanceof android.graphics.drawable.LayerDrawable
+                    ? ((android.graphics.drawable.LayerDrawable) pd).findDrawableByLayerId(android.R.id.progress) : null;
+            (fill != null ? fill : pd).setColorFilter(C_TEXT, in);
+        }
+        if (Build.VERSION.SDK_INT >= 16 && sb.getThumb() != null) sb.getThumb().mutate().setColorFilter(C_TEXT, in);
     }
 
     /** Slider + number field side by side. */
@@ -2616,6 +2627,7 @@ public class MainActivity extends Activity {
             c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
             c.setTextColor(C_TEXT);
             c.setTypeface(Fonts.regular);
+            c.setButtonDrawable(new CheckDrawable(getResources().getDisplayMetrics().density, C_TEXT, C_ACCENT));
             c.setMinHeight(dp(64));
             c.setPadding(c.getPaddingLeft() + dp(8), dp(10), 0, dp(10));
         } else if (v instanceof EditText) {

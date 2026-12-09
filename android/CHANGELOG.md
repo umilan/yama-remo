@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.69 (versionCode 86)
+- No more Holo blue on the settings controls:
+  - Sliders: the filled part of the line and the knob are white (UI white); the grey track stays.
+    Applies to every slider (was only Extra dim).
+  - Checkboxes: drawn in the app's colours, a white box with a yellow (accent) tick. Dimmed when disabled,
+    a faint fill while pressed.
+
 ## 1.68.1 (versionCode 85)
 - Fix: settings page titles ("General", "Brightness", …) were drawn as small grey body text instead of
   the large bold heading. The PIN page is titled "PIN" (was "Pin").
