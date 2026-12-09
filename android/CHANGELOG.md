@@ -1,5 +1,9 @@
 # Android kiosk app — changelog
 
+## 1.69.1 (versionCode 87)
+- Extra dim edge bar (left/right edge on the live screen and the clock): the white part now fills from
+  the bottom and shows the light that is left, like a brightness slider. Dragging down shrinks it.
+
 ## 1.69 (versionCode 86)
 - No more Holo blue on the settings controls:
   - Sliders: the filled part of the line and the knob are white (UI white); the grey track stays.

@@ -26,8 +26,9 @@ class EdgeDimBar extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(0x40FFFFFF);
         c.drawRoundRect(r, w / 2, w / 2, p);
-        // fills from the top down: dragging down = darker
-        r.set(x, top, x + w, top + Math.max(w, h * value));
+        // brightness-style: the filled part grows from the bottom and is what is left of the light,
+        // so its top follows the finger (dragging down = darker = less filled)
+        r.set(x, top + h - Math.max(w, h * (1 - value)), x + w, top + h);
         p.setColor(0xFFFFFFFF);
         c.drawRoundRect(r, w / 2, w / 2, p);
         p.setTextSize(d(22));
