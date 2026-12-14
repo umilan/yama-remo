@@ -2267,6 +2267,34 @@ public class MainActivity extends Activity {
             box.addView(imp);
             box.addView(bkStatus);
 
+            box.addView(sectionHeader("RESTART"));
+            android.widget.Button restartBtn = new android.widget.Button(this);
+            restartBtn.setText("Kill and restart the app");
+            restartBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                closeSettings();
+                hardRestart("restart from settings");
+            } });
+            box.addView(restartBtn);
+            final android.widget.Button resetBtn = new android.widget.Button(this);
+            resetBtn.setText("Hard reset: erase all settings and restart");
+            final boolean[] armed = { false };
+            resetBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                if (!armed[0]) {
+                    // a second tap confirms, no pop-up; it disarms itself after 5 s
+                    armed[0] = true;
+                    resetBtn.setText("Tap again to erase everything (speaker IP, PIN, stations, \u2026)");
+                    resetBtn.setTextColor(0xFFFF6E6E);
+                    ui.postDelayed(new Runnable() { public void run() {
+                        armed[0] = false;
+                        resetBtn.setText("Hard reset: erase all settings and restart");
+                        resetBtn.setTextColor(C_TEXT);
+                    } }, 5000);
+                    return;
+                }
+                hardReset();
+            } });
+            box.addView(resetBtn);
+
             clockSafeCb.setText("Keep the clock inside the screen (stops growing at the largest size that fits)");
             clockSafeCb.setChecked(prefs.getBoolean(PREF_CLOCK_SAFE, false));
             box.addView(clockSafeCb);
@@ -2919,6 +2947,34 @@ public class MainActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    /** Ends this process and starts the app again a moment later (AlarmManager survives the kill). */
+    void hardRestart(String why) {
+        Diag.log("APP", "hard restart: " + why);
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 4711, i,
+                    android.app.PendingIntent.FLAG_CANCEL_CURRENT);
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 800, pi);
+        } catch (Throwable t) {
+            Diag.log("APP", "restart alarm failed: " + t);
+        }
+        finish();
+        android.os.Process.killProcess(android.os.Process.myPid());
+        System.exit(0);
+    }
+
+    /** Erases every setting (back to a fresh install) and restarts. */
+    void hardReset() {
+        ui.removeCallbacks(runAutosave);
+        autosavePending = false;
+        settingsAutosave = null; // closeSettings must not save the old values back
+        closeSettings();
+        prefs.edit().clear().commit();
+        hardRestart("hard reset, all settings erased");
     }
 
     /** Opens this app's system page, where "Clear defaults" stops it being the Home app. */

@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.71 (versionCode 91)
+- Settings: new RESTART section (after Backup).
+  - "Kill and restart the app": saves the settings, ends the app's process and starts it again
+    about a second later.
+  - "Hard reset: erase all settings and restart": back to a fresh install (speaker IP, PIN,
+    stations, brightness, …). Tap twice to confirm; the second tap must come within 5 s.
+
 ## 1.70.2 (versionCode 90)
 - Fix: Settings crashed on Android 4.2 (since 1.69). The new checkbox drawing got an empty state list
   from Android 4.2 while the checkbox was being set up (NullPointerException in CheckDrawable).
