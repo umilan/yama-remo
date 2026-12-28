@@ -157,6 +157,35 @@ final class Spotify {
         return out;
     }
 
+    /**
+     * Search: {label, uri, kind} for artists ("artist") then songs ("song"). A song's uri is
+     * "albumUri trackUri", so its album plays on from that song.
+     */
+    static List<String[]> search(String q) throws Exception {
+        JSONObject j = getJson("/v1/search?type=artist,track&limit=10&q=" + enc(q));
+        List<String[]> out = new ArrayList<String[]>();
+        JSONObject ar = j.optJSONObject("artists");
+        JSONArray a = ar != null ? ar.optJSONArray("items") : null;
+        if (a != null) for (int i = 0; i < a.length() && i < 4; i++) {
+            JSONObject x = a.optJSONObject(i);
+            if (x != null && x.optString("uri").length() > 0) out.add(new String[] { x.optString("name"), x.optString("uri"), "artist" });
+        }
+        JSONObject tr = j.optJSONObject("tracks");
+        JSONArray t = tr != null ? tr.optJSONArray("items") : null;
+        if (t != null) for (int i = 0; i < t.length(); i++) {
+            JSONObject x = t.optJSONObject(i);
+            if (x == null || x.optString("uri").length() == 0) continue;
+            StringBuilder who = new StringBuilder();
+            JSONArray as = x.optJSONArray("artists");
+            if (as != null) for (int k = 0; k < as.length() && k < 2; k++)
+                who.append(k > 0 ? ", " : "").append(as.optJSONObject(k) != null ? as.optJSONObject(k).optString("name") : "");
+            JSONObject al = x.optJSONObject("album");
+            String albumUri = al != null ? al.optString("uri", "") : "";
+            out.add(new String[] { x.optString("name") + "\n" + who, albumUri.length() > 0 ? albumUri + " " + x.optString("uri") : x.optString("uri"), "song" });
+        }
+        return out;
+    }
+
     /** Up to 100 liked songs, from random places in the whole list, shuffled. */
     static List<String> likedUris() throws Exception {
         List<String> uris = new ArrayList<String>();
@@ -209,13 +238,19 @@ final class Spotify {
         return null;
     }
 
-    /** Plays Liked Songs (uri LIKED) or a playlist on the device, shuffled. */
+    /** Plays Liked Songs (uri LIKED), a playlist, an artist or a song ("albumUri trackUri") on the device. */
     static void play(String uri, String deviceId) throws Exception {
         String body;
         if (LIKED.equals(uri)) {
             JSONArray a = new JSONArray();
             for (String u : likedUris()) a.put(u);
             body = new JSONObject().put("uris", a).toString();
+        } else if (uri.indexOf(' ') > 0) {
+            // a song from the search: its album, starting at that song
+            String[] at = uri.split(" ");
+            body = new JSONObject().put("context_uri", at[0]).put("offset", new JSONObject().put("uri", at[1])).toString();
+        } else if (uri.startsWith("spotify:track:")) {
+            body = new JSONObject().put("uris", new JSONArray().put(uri)).toString();
         } else {
             body = new JSONObject().put("context_uri", uri).toString();
         }
@@ -233,7 +268,9 @@ final class Spotify {
             throw new Problem(Integer.parseInt(r[0]), m);
         }
         if (!LIKED.equals(uri)) {
-            try { api("PUT", "/v1/me/player/shuffle?state=true&device_id=" + enc(deviceId), null); } catch (Exception ignored) { }
+            // playlists and artists shuffled; a chosen song plays on in album order
+            boolean shuffle = !uri.startsWith("spotify:album:") && !uri.startsWith("spotify:track:");
+            try { api("PUT", "/v1/me/player/shuffle?state=" + shuffle + "&device_id=" + enc(deviceId), null); } catch (Exception ignored) { }
         }
     }
 }

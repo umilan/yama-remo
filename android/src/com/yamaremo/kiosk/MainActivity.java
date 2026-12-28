@@ -1273,19 +1273,49 @@ public class MainActivity extends Activity {
         return "Spotify not reachable (" + e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "") + ")";
     }
 
-    void spotifyGrid(final java.util.List<String[]> items) {
+    void spotifyGrid(final java.util.List<String[]> library) {
+        final java.util.List<String[]> items = new java.util.ArrayList<String[]>(library);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(12), dp(12), 0);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText q = new EditText(this);
+        q.setHint("Search songs or artists");
+        q.setSingleLine(true);
+        q.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        row.addView(q, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final android.widget.Button go = new android.widget.Button(this);
+        go.setText("Search");
+        go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        row.addView(go);
+        final android.widget.Button lib = new android.widget.Button(this);
+        lib.setText("Library");
+        lib.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        lib.setVisibility(View.GONE);
+        row.addView(lib);
+        root.addView(row);
+        final TextView info = new TextView(this);
+        info.setTextColor(C_GRAY);
+        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        info.setVisibility(View.GONE);
+        root.addView(info);
+
         final android.widget.GridView grid = new android.widget.GridView(this);
         grid.setNumColumns(3);
         grid.setVerticalSpacing(dp(8));
         grid.setHorizontalSpacing(dp(8));
-        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
-        grid.setAdapter(new android.widget.BaseAdapter() {
+        grid.setPadding(0, dp(8), 0, dp(12));
+        final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             public int getCount() { return items.size(); }
             public Object getItem(int i) { return items.get(i); }
             public long getItemId(int i) { return i; }
             public View getView(int i, View cv, ViewGroup parent) {
                 TextView t = cv instanceof TextView ? (TextView) cv : new TextView(MainActivity.this);
-                t.setText(items.get(i)[0]);
+                String[] it = items.get(i);
+                boolean liked = Spotify.LIKED.equals(it[1]), artist = it.length > 2 && "artist".equals(it[2]);
+                t.setText(artist ? it[0] + "\n(artist)" : it[0]);
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20 * Fonts.scale);
                 t.setTypeface(Fonts.bold);
                 t.setGravity(Gravity.CENTER);
@@ -1293,24 +1323,64 @@ public class MainActivity extends Activity {
                 t.setPadding(dp(8), dp(8), dp(8), dp(8));
                 t.setMaxLines(2);
                 t.setEllipsize(TextUtils.TruncateAt.END);
-                boolean liked = Spotify.LIKED.equals(items.get(i)[1]);
                 t.setTextColor(liked ? C_BG : C_TEXT);
-                t.setBackgroundColor(liked ? 0xFF1ED760 : 0xFF2A2A2A);
+                t.setBackgroundColor(liked ? 0xFF1ED760 : artist ? 0xFF203a2a : 0xFF2A2A2A);
                 return t;
             }
+        };
+        grid.setAdapter(adapter);
+        root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        final Runnable doSearch = new Runnable() { public void run() {
+            final String text = q.getText().toString().trim();
+            if (text.length() == 0) return;
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(q.getWindowToken(), 0);
+            info.setText("Searching\u2026");
+            info.setVisibility(View.VISIBLE);
+            spot.execute(new Runnable() { public void run() {
+                java.util.List<String[]> r = null;
+                String err = null;
+                try { r = Spotify.search(text); } catch (Exception e) { Diag.log("SPOTIFY", "search: " + e); err = spotifyError(e); }
+                final java.util.List<String[]> res = r;
+                final String error = err;
+                ui.post(new Runnable() { public void run() {
+                    if (error != null) { info.setText(error); return; }
+                    items.clear();
+                    items.addAll(res);
+                    adapter.notifyDataSetChanged();
+                    info.setText(res.isEmpty() ? "Nothing found for \u201c" + text + "\u201d" : "Songs play on with the rest of their album.");
+                    lib.setVisibility(View.VISIBLE);
+                } });
+            } });
+        } };
+        go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
+        q.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, KeyEvent e) { doSearch.run(); return true; }
         });
+        lib.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            items.clear();
+            items.addAll(library);
+            adapter.notifyDataSetChanged();
+            info.setVisibility(View.GONE);
+            lib.setVisibility(View.GONE);
+            q.setText("");
+        } });
+
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Spotify  (shuffled)")
-                .setView(grid)
+                .setTitle("Spotify")
+                .setView(root)
                 .setNegativeButton("Close", null)
                 .create();
         grid.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             public void onItemClick(android.widget.AdapterView<?> p, View v, int i, long id) {
                 dlg.dismiss();
-                startSpotify(items.get(i)[0], items.get(i)[1]);
+                startSpotify(items.get(i)[0].replace("\n", " \u2013 "), items.get(i)[1]);
             }
         });
         dlg.show();
+        // keep the dialog tall so results have room, and let the keyboard push it up
+        dlg.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
     }
 
     /** Turns the speaker on, switches it to Spotify, waits until Spotify sees it, then plays. */

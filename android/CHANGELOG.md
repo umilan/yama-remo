@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.73 (versionCode 93)
+- Spotify search: the Spotify picker has a search field for songs and artists (up to 4 artists
+  and 10 songs per search). A song plays on with the rest of its album, in order; an artist
+  plays that artist's music, shuffled. "Library" goes back to Liked Songs and playlists.
+
 ## 1.72 (versionCode 92)
 - Spotify without a phone: the Spotify tab opens a picker with Liked Songs and your playlists.
   Tap one and the tablet turns the speaker on, switches it to Spotify, and plays it shuffled
