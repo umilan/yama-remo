@@ -174,6 +174,8 @@ class Updater {
      * and the hostname is verified.
      */
     private static javax.net.ssl.SSLSocketFactory trustingFactory;
+    /** The system's CAs plus the bundled roots, also used by ModernTls. */
+    static javax.net.ssl.X509TrustManager trust;
 
     /**
      * Android 4.2 doesn't know many of today's root CAs (Let's Encrypt ISRG, Google GTS, newer
@@ -207,6 +209,7 @@ class Updater {
                     return r;
                 }
             };
+            trust = both;
             javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
             sc.init(null, new javax.net.ssl.TrustManager[] { both }, null);
             trustingFactory = sc.getSocketFactory();
@@ -252,11 +255,22 @@ class Updater {
 
     /**
      * Any HTTP method over {@link #open}: returns {status code, body}. headers are "Name: value"
-     * lines. Used for the Spotify Web API (it needs TLS 1.2, which Android 4.2 leaves off).
+     * lines. Used for the Spotify Web API: HTTPS goes through ModernTls (TLS 1.2 with AES-GCM).
      */
     static String[] request(String method, String url, String[] headers, byte[] body) throws Exception {
         URL u = new URL(url);
-        Socket s = open(u);
+        Socket s;
+        if ("https".equalsIgnoreCase(u.getProtocol())) {
+            // Spotify refuses Android 4.2's own TLS (no AES-GCM there): use our bundled TLS 1.2
+            if (trust == null) trust = x509(null);
+            Socket plain = new Socket();
+            plain.connect(new InetSocketAddress(u.getHost(), u.getPort() > 0 ? u.getPort() : 443), 8000);
+            plain.setSoTimeout(15000);
+            try { s = ModernTls.wrap(plain, u.getHost(), trust); }
+            catch (Exception e) { try { plain.close(); } catch (IOException ignored) { } throw e; }
+        } else {
+            s = open(u);
+        }
         try {
             StringBuilder req = new StringBuilder();
             req.append(method).append(' ').append(u.getFile().length() > 0 ? u.getFile() : "/").append(" HTTP/1.0\r\n")

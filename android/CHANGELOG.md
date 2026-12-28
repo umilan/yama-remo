@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.74.1 (versionCode 95)
+- Fix: connecting Spotify failed with "SSL handshake aborted … handshake failure". Spotify's
+  servers refuse Android 4.2's own TLS (it has no AES-GCM ciphers). The Spotify calls now use a
+  bundled TLS 1.2 (Spongy Castle 1.58 in `android/libs/`, ECDHE with AES-GCM or ChaCha20), with
+  the certificate chain checked against the system's and the bundled root CAs, and the host name.
+  The APK is about 1 MB bigger.
+
 ## 1.74 (versionCode 94)
 - Spotify voice search: a "Speak" button next to Search in the Spotify picker. It uses Android's
   speech recognition (the Google app) and is shown only when the tablet has it. What you say goes

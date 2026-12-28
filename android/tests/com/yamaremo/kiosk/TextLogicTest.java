@@ -93,6 +93,13 @@ public class TextLogicTest {
         eq("other device", false, sameDevice("Living Room", "Kitchen"));
         eq("empty device", false, sameDevice("", ""));
 
+        eq("host exact", true, hostMatches("api.spotify.com", "API.spotify.com"));
+        eq("host wildcard", true, hostMatches("*.spotify.com", "accounts.spotify.com"));
+        eq("host wildcard one label", false, hostMatches("*.spotify.com", "a.b.spotify.com"));
+        eq("host wildcard not apex", false, hostMatches("*.spotify.com", "spotify.com"));
+        eq("host other", false, hostMatches("spotify.com.evil.net", "spotify.com"));
+        eq("host bare wildcard", false, hostMatches("*.com", "spotify.com"));
+
         System.out.println(run + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

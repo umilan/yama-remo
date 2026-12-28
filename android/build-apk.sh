@@ -10,9 +10,11 @@ OUT=build
 rm -rf "$OUT" && mkdir -p "$OUT/gen" "$OUT/obj"
 
 aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A assets -I "$SDK"
-javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$SDK" \
+# libs/: plain Java libraries bundled into the app (Spongy Castle: modern TLS for Spotify)
+LIBS=$(ls libs/*.jar 2>/dev/null | tr '\n' ':')
+javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$SDK" -cp "$LIBS" \
       -d "$OUT/obj" $(find src "$OUT/gen" -name '*.java')
-"$DX" --dex --min-sdk-version=15 --output="$OUT/classes.dex" "$OUT/obj"
+"$DX" --dex --min-sdk-version=15 --output="$OUT/classes.dex" "$OUT/obj" libs/*.jar
 aapt package -f -M AndroidManifest.xml -S res -A assets -I "$SDK" -F "$OUT/unsigned.apk"
 (cd "$OUT" && aapt add unsigned.apk classes.dex >/dev/null)
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

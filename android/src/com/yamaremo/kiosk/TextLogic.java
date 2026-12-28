@@ -165,4 +165,15 @@ final class TextLogic {
         String a = norm(speakerName).replace(" ", ""), b = norm(deviceName).replace(" ", "");
         return a.length() > 0 && a.equals(b);
     }
+
+    /** A certificate name ("api.spotify.com" or "*.spotify.com") against a host; "*" covers one label only. */
+    static boolean hostMatches(String pattern, String host) {
+        if (pattern == null || host == null) return false;
+        String p = pattern.toLowerCase(Locale.US), h = host.toLowerCase(Locale.US);
+        if (p.endsWith(".")) p = p.substring(0, p.length() - 1);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        if (!p.startsWith("*.")) return p.equals(h);
+        int dot = h.indexOf('.');
+        return dot > 0 && h.substring(dot).equals(p.substring(1)) && p.indexOf('.', 2) > 0;
+    }
 }
