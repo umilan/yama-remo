@@ -72,6 +72,27 @@ public class TextLogicTest {
         eq("light lux log middle", true, Math.abs(lightLevelOf(true, 40, 5, 300) - 0.5f) < 0.05f);
         eq("light bad points", 1f, lightLevelOf(false, 50, 40, 40));
 
+        // spotify helpers
+        eq("unchunk", "Wikipedia", new String(unchunk("4\r\nWiki\r\n5;x=1\r\npedia\r\n0\r\n\r\n".getBytes())));
+        eq("unchunk empty", "", new String(unchunk("0\r\n\r\n".getBytes())));
+        eq("b64url 1", "Zg", base64Url("f".getBytes()));
+        eq("b64url 2", "Zm8", base64Url("fo".getBytes()));
+        eq("b64url 3", "Zm9v", base64Url("foo".getBytes()));
+        eq("b64url url-safe", "-_8", base64Url(new byte[] { (byte) 0xfb, (byte) 0xff }));
+        try {
+            // RFC 7636 appendix B example
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".getBytes("US-ASCII"));
+            eq("pkce challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", base64Url(h));
+        } catch (Exception e) { eq("sha256", "ok", e.toString()); }
+        eq("query param", "x y", queryParam("/cb?a=1&code=x%20y&state=z", "code"));
+        eq("query missing", "", queryParam("/cb?a=1", "code"));
+        eq("query no value", "", queryParam("a&b=2", "a"));
+        eq("client id ok", true, validClientId("0123456789abcdef0123456789ABCDEF"));
+        eq("client id short", false, validClientId("0123"));
+        eq("same device", true, sameDevice("Living Room", "living-room"));
+        eq("other device", false, sameDevice("Living Room", "Kitchen"));
+        eq("empty device", false, sameDevice("", ""));
+
         System.out.println(run + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

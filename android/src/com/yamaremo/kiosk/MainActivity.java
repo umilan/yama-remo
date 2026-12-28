@@ -158,6 +158,8 @@ public class MainActivity extends Activity {
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService net = Executors.newSingleThreadExecutor();
+    /** Spotify Web API calls: slow (internet), so they don't hold up the speaker's own requests. */
+    final ExecutorService spot = Executors.newSingleThreadExecutor();
     final AtomicBoolean polling = new AtomicBoolean(false);
     final AtomicInteger pendingVolume = new AtomicInteger(-1);
     SharedPreferences prefs;
@@ -184,6 +186,7 @@ public class MainActivity extends Activity {
         });
         events.start();
         new Thread(new Runnable() { public void run() { Updater.init(getApplicationContext()); } }).start();
+        Spotify.init(getApplicationContext());
         // Android 4.x reuses dead pooled HTTP connections, which makes random requests fail
         System.setProperty("http.keepAlive", "false");
         try {
@@ -1249,6 +1252,214 @@ public class MainActivity extends Activity {
     }
 
     /** Tap on the active Radio tab: a grid of the saved stations to pick from. */
+    // ------------------------------------------------------------------
+    // Spotify
+    // ------------------------------------------------------------------
+    void showSpotifyPicker() {
+        flash("Loading Spotify\u2026", C_TEXT, 8000);
+        spot.execute(new Runnable() { public void run() {
+            try {
+                final java.util.List<String[]> items = Spotify.library();
+                ui.post(new Runnable() { public void run() { flash("", C_TEXT, 1); spotifyGrid(items); } });
+            } catch (final Exception e) {
+                Diag.log("SPOTIFY", "library: " + e);
+                ui.post(new Runnable() { public void run() { flash(spotifyError(e), C_AMBER, 6000); } });
+            }
+        } });
+    }
+
+    static String spotifyError(Exception e) {
+        if (e instanceof Spotify.Problem) return e.getMessage();
+        return "Spotify not reachable (" + e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "") + ")";
+    }
+
+    void spotifyGrid(final java.util.List<String[]> items) {
+        final android.widget.GridView grid = new android.widget.GridView(this);
+        grid.setNumColumns(3);
+        grid.setVerticalSpacing(dp(8));
+        grid.setHorizontalSpacing(dp(8));
+        grid.setPadding(dp(12), dp(12), dp(12), dp(12));
+        grid.setAdapter(new android.widget.BaseAdapter() {
+            public int getCount() { return items.size(); }
+            public Object getItem(int i) { return items.get(i); }
+            public long getItemId(int i) { return i; }
+            public View getView(int i, View cv, ViewGroup parent) {
+                TextView t = cv instanceof TextView ? (TextView) cv : new TextView(MainActivity.this);
+                t.setText(items.get(i)[0]);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20 * Fonts.scale);
+                t.setTypeface(Fonts.bold);
+                t.setGravity(Gravity.CENTER);
+                t.setMinHeight(dp(84));
+                t.setPadding(dp(8), dp(8), dp(8), dp(8));
+                t.setMaxLines(2);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                boolean liked = Spotify.LIKED.equals(items.get(i)[1]);
+                t.setTextColor(liked ? C_BG : C_TEXT);
+                t.setBackgroundColor(liked ? 0xFF1ED760 : 0xFF2A2A2A);
+                return t;
+            }
+        });
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Spotify  (shuffled)")
+                .setView(grid)
+                .setNegativeButton("Close", null)
+                .create();
+        grid.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
+            public void onItemClick(android.widget.AdapterView<?> p, View v, int i, long id) {
+                dlg.dismiss();
+                startSpotify(items.get(i)[0], items.get(i)[1]);
+            }
+        });
+        dlg.show();
+    }
+
+    /** Turns the speaker on, switches it to Spotify, waits until Spotify sees it, then plays. */
+    void startSpotify(final String name, final String uri) {
+        final String label = name.replace("\u2665", "").trim();
+        if (!powerOn) { powerOn = true; powerTarget = true; powerChangedAt = System.currentTimeMillis(); }
+        if (!"spotify".equals(input)) { inputChangedAt = System.currentTimeMillis(); track = ""; artist = ""; album = ""; playback = ""; }
+        input = "spotify";
+        render();
+        flash("Starting " + label + "\u2026", C_TEXT, 15000);
+        spot.execute(new Runnable() { public void run() {
+            String msg;
+            int color = C_AMBER;
+            try {
+                request("main/setPower?power=on");
+                request("main/setInput?input=spotify");
+                String speaker = "";
+                try {
+                    JSONObject ns = new JSONObject(requestRetry("system/getNetworkStatus"));
+                    speaker = ns.optString("network_name", "");
+                } catch (Exception ignored) { }
+                String[] dev = null;
+                java.util.List<String[]> devs = null;
+                for (int k = 0; k < 8 && dev == null; k++) {
+                    if (k > 0) Thread.sleep(1500); // a speaker that just woke up needs a moment to log in to Spotify
+                    devs = Spotify.devices();
+                    dev = Spotify.findSpeaker(devs, speaker);
+                }
+                if (dev == null) {
+                    StringBuilder seen = new StringBuilder();
+                    for (String[] d : devs) seen.append(seen.length() > 0 ? ", " : "").append(d[1]);
+                    Diag.log("SPOTIFY", "speaker \"" + speaker + "\" not among devices: " + seen);
+                    msg = "Spotify doesn't see \"" + (Spotify.chosenDevice().length() > 0 ? Spotify.chosenDevice() : speaker) + "\""
+                            + (seen.length() > 0 ? " (it sees: " + seen + ")" : "")
+                            + ". Play to it once from the phone, or pick it in Settings \u2192 Spotify.";
+                } else {
+                    Spotify.play(uri, dev[0]);
+                    Diag.log("SPOTIFY", "playing " + label + " on " + dev[1]);
+                    msg = "\u25b6  " + label;
+                    color = C_TEXT;
+                }
+            } catch (Exception e) {
+                Diag.log("SPOTIFY", "play: " + e);
+                msg = spotifyError(e);
+            }
+            final String m = msg;
+            final int c = color;
+            ui.post(new Runnable() { public void run() { flash(m, c, c == C_TEXT ? 2500 : 8000); poll(); } });
+        } });
+    }
+
+    /** Settings → Spotify: connect (with a phone), choose the speaker's Spotify device, disconnect. */
+    void spotifySettings(LinearLayout box) {
+        box.addView(sectionHeader("SPOTIFY"));
+        final TextView status = note(spotifyStatus(), C_GRAY);
+        box.addView(status);
+        final LinearLayout panel = inlinePanel();
+        android.widget.Button connect = new android.widget.Button(this);
+        connect.setText(Spotify.connected() ? "Connect again (with your phone)" : "Connect Spotify (with your phone)");
+        connect.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            String addr = SpotifyLogin.start(new SpotifyLogin.Listener() {
+                public void onLoginStatus(final String text, final boolean done) {
+                    ui.post(new Runnable() { public void run() {
+                        status.setText(done ? spotifyStatus() : text);
+                        if (done) {
+                            fillPanel(panel, note("Done. Tap the Spotify tab to start Liked Songs or a playlist.", C_TEXT));
+                            if (!settingsOpen()) flash("Spotify connected", C_TEXT, 3000);
+                        }
+                    } });
+                }
+            });
+            if (addr == null) {
+                fillPanel(panel, note("The tablet isn't on Wi-Fi (or port " + SpotifyLogin.PORT + " is busy). Restart the app and try again.", C_AMBER));
+                return;
+            }
+            TextView big = new TextView(MainActivity.this);
+            big.setTag("keep");
+            big.setText(addr);
+            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
+            big.setTypeface(Fonts.bold);
+            big.setTextColor(0xFF1ED760);
+            big.setPadding(0, dp(8), 0, dp(8));
+            fillPanel(panel,
+                    note("On your phone (on the same Wi-Fi) open this address in the browser:", C_TEXT),
+                    big,
+                    note("The page there walks you through it (about 3 minutes, once): a free Spotify developer \u201capp\u201d, "
+                            + "then logging in. Spotify allows it only with Premium. The address works for 20 minutes.", C_GRAY));
+        } });
+        box.addView(connect);
+        box.addView(panel);
+
+        final LinearLayout devPanel = inlinePanel();
+        final android.widget.Button devBtn = new android.widget.Button(this);
+        devBtn.setText(spotifyDeviceLabel());
+        devBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            if (!Spotify.connected()) { fillPanel(devPanel, note("Connect Spotify first.", C_AMBER)); return; }
+            fillPanel(devPanel, note("Asking Spotify for its devices\u2026", C_GRAY));
+            spot.execute(new Runnable() { public void run() {
+                java.util.List<String[]> d = null;
+                String err = null;
+                try { d = Spotify.devices(); } catch (Exception e) { err = spotifyError(e); }
+                final java.util.List<String[]> devs = d;
+                final String error = err;
+                ui.post(new Runnable() { public void run() {
+                    if (error != null) { fillPanel(devPanel, note(error, C_AMBER)); return; }
+                    java.util.List<View> rows = new java.util.ArrayList<View>();
+                    rows.add(note("Where Spotify plays. Only devices that are on and logged in to Spotify are listed.", C_GRAY));
+                    rows.add(choiceRow("Automatic (same name as the speaker)", null, Spotify.chosenDevice().length() == 0,
+                            new View.OnClickListener() { public void onClick(View v) {
+                                Spotify.prefs.edit().remove(Spotify.P_DEVICE).commit();
+                                devBtn.setText(spotifyDeviceLabel());
+                                devPanel.setVisibility(View.GONE);
+                            } }));
+                    for (final String[] dv : devs)
+                        rows.add(choiceRow(dv[1] + "   (" + dv[2] + ")", null, dv[1].equals(Spotify.chosenDevice()),
+                                new View.OnClickListener() { public void onClick(View v) {
+                                    Spotify.prefs.edit().putString(Spotify.P_DEVICE, dv[1]).commit();
+                                    devBtn.setText(spotifyDeviceLabel());
+                                    devPanel.setVisibility(View.GONE);
+                                } }));
+                    if (devs.isEmpty()) rows.add(note("Spotify sees no device now. Turn the speaker on and switch it to Spotify, then try again.", C_AMBER));
+                    fillPanel(devPanel, rows.toArray(new View[0]));
+                } });
+            } });
+        } });
+        box.addView(devBtn);
+        box.addView(devPanel);
+
+        final android.widget.Button disc = new android.widget.Button(this);
+        disc.setText("Disconnect Spotify");
+        disc.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            Spotify.disconnect();
+            status.setText(spotifyStatus());
+            Diag.log("SPOTIFY", "disconnected");
+        } });
+        box.addView(disc);
+    }
+
+    String spotifyStatus() {
+        if (!Spotify.connected()) return "Not connected. Once connected, the Spotify tab starts Liked Songs or a playlist on the speaker, without a phone.";
+        String u = Spotify.user();
+        return "Connected" + (u.length() > 0 ? " as " + u : "") + ". The Spotify tab starts Liked Songs or a playlist.";
+    }
+
+    String spotifyDeviceLabel() {
+        String d = Spotify.chosenDevice();
+        return "Speaker in Spotify: " + (d.length() > 0 ? d : "automatic");
+    }
+
     void showStationPicker() {
         if (TextUtils.isEmpty(ip())) return;
         final String currentStation = !TextUtils.isEmpty(artist) ? artist : album;
@@ -1352,6 +1563,9 @@ public class MainActivity extends Activity {
             if (playingNow) return new String[] { "Bluetooth", "Playing \u2013 no song info" };
             return new String[] { "Waiting for Bluetooth", "Connect your phone to the speaker" };
         }
+        if ("spotify".equals(input) && !playingNow && !"pause".equals(playback))
+            return new String[] { "Spotify", Spotify.connected() ? "Tap the Spotify tab to choose Liked Songs or a playlist"
+                    : "Connect the tablet in Settings \u2192 Spotify to start music from here" };
         if ("pause".equals(playback)) return new String[] { "Paused", src };
         return new String[] { "Not playing", src };
     }
@@ -2218,6 +2432,8 @@ public class MainActivity extends Activity {
             box.addView(offCb);
             box.addView(timeRow(offMin));
 
+            spotifySettings(box);
+
             box.addView(sectionHeader("DIAGNOSTICS"));
             // the log right on the page: status on top, then the events, newest first
             LinearLayout diagBtns = new LinearLayout(this);
@@ -3003,6 +3219,11 @@ public class MainActivity extends Activity {
     void selectInput(int idx) {
         // the Radio tab while already on Radio: pick a station
         if ("net_radio".equals(SRC_ID[idx]) && "net_radio".equals(input) && connected && powerOn) { showStationPicker(); return; }
+        // the Spotify tab: pick Liked Songs or a playlist (when the tablet is connected to Spotify)
+        if ("spotify".equals(SRC_ID[idx]) && Spotify.connected()) {
+            showSpotifyPicker();
+            if ("spotify".equals(input) && powerOn) return;
+        }
         long now = System.currentTimeMillis();
         if (!powerOn) {
             powerOn = true; powerTarget = true; powerChangedAt = now;

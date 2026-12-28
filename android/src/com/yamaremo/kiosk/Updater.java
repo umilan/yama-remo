@@ -223,9 +223,8 @@ class Updater {
         throw new IllegalStateException("no X509TrustManager");
     }
 
-    static byte[] get(String url) throws Exception {
-        for (int hop = 0; hop < 5; hop++) {
-            URL u = new URL(url);
+    /** A connected socket to the URL's host: TLS 1.2/1.1/1.0 forced, SNI set, hostname verified. */
+    static Socket open(URL u) throws Exception {
             boolean https = "https".equalsIgnoreCase(u.getProtocol());
             String host = u.getHost();
             int port = u.getPort() > 0 ? u.getPort() : (https ? 443 : 80);
@@ -248,6 +247,57 @@ class Updater {
                 }
                 s = ss;
             }
+            return s;
+    }
+
+    /**
+     * Any HTTP method over {@link #open}: returns {status code, body}. headers are "Name: value"
+     * lines. Used for the Spotify Web API (it needs TLS 1.2, which Android 4.2 leaves off).
+     */
+    static String[] request(String method, String url, String[] headers, byte[] body) throws Exception {
+        URL u = new URL(url);
+        Socket s = open(u);
+        try {
+            StringBuilder req = new StringBuilder();
+            req.append(method).append(' ').append(u.getFile().length() > 0 ? u.getFile() : "/").append(" HTTP/1.0\r\n")
+                    .append("Host: ").append(u.getHost()).append("\r\nUser-Agent: yamaremo-kiosk\r\nAccept: */*\r\nConnection: close\r\n");
+            if (headers != null) for (String h : headers) req.append(h).append("\r\n");
+            if (body != null || !"GET".equals(method)) req.append("Content-Length: ").append(body != null ? body.length : 0).append("\r\n");
+            req.append("\r\n");
+            OutputStream out = s.getOutputStream();
+            out.write(req.toString().getBytes("UTF-8"));
+            if (body != null) out.write(body);
+            out.flush();
+            InputStream in = s.getInputStream();
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) all.write(buf, 0, n);
+            byte[] data = all.toByteArray();
+            int hdrEnd = -1;
+            for (int i = 0; i + 3 < data.length; i++)
+                if (data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n') { hdrEnd = i; break; }
+            if (hdrEnd < 0) throw new IOException("bad HTTP response");
+            String[] lines = new String(data, 0, hdrEnd, "ISO-8859-1").split("\r\n");
+            String[] status = lines[0].split(" ");
+            int code = status.length > 1 ? Integer.parseInt(status[1]) : 0;
+            boolean chunked = false;
+            for (String l : lines)
+                if (l.regionMatches(true, 0, "Transfer-Encoding:", 0, 18) && l.toLowerCase(java.util.Locale.US).contains("chunked")) chunked = true;
+            byte[] b = new byte[data.length - hdrEnd - 4];
+            System.arraycopy(data, hdrEnd + 4, b, 0, b.length);
+            if (chunked) b = TextLogic.unchunk(b);
+            return new String[] { String.valueOf(code), new String(b, "UTF-8") };
+        } finally {
+            try { s.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    static byte[] get(String url) throws Exception {
+        for (int hop = 0; hop < 5; hop++) {
+            URL u = new URL(url);
+            String host = u.getHost();
+            Socket s = open(u);
             try {
                 String path = u.getFile().length() > 0 ? u.getFile() : "/";
                 String req = "GET " + path + " HTTP/1.0\r\nHost: " + host + "\r\nUser-Agent: yamaremo-kiosk\r\n"

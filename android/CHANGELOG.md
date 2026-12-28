@@ -1,5 +1,16 @@
 # Android kiosk app — changelog
 
+## 1.72 (versionCode 92)
+- Spotify without a phone: the Spotify tab opens a picker with Liked Songs and your playlists.
+  Tap one and the tablet turns the speaker on, switches it to Spotify, and plays it shuffled
+  (Liked Songs: 100 songs from all over the list). Uses the Spotify Web API (Premium needed).
+- Settings → Spotify: one-time connection, done on a phone. The tablet shows an address to open
+  on the phone; that page explains how to create a free Spotify developer app and logs in.
+  The tablet's own browser can't open Spotify's login (no TLS 1.2 on Android 4.2), so the login
+  goes from Spotify via `android/spotify-callback.html` (on githack) back to the tablet.
+- Settings → Spotify also picks which Spotify device is the speaker (automatic: the same name).
+- Add the Spotify tab under Settings → Tabs if you don't have it yet.
+
 ## 1.71 (versionCode 91)
 - Settings: new RESTART section (after Backup).
   - "Kill and restart the app": saves the settings, ends the app's process and starts it again

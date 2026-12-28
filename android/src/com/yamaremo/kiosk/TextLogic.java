@@ -102,4 +102,67 @@ final class TextLogic {
                 : (v - dark) / (bright - dark);
         return Math.max(0f, Math.min(1f, f));
     }
+    // ---- Spotify helpers ----
+
+    /** Decodes an HTTP "Transfer-Encoding: chunked" body. */
+    static byte[] unchunk(byte[] in) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int p = 0;
+        while (p < in.length) {
+            int e = p;
+            while (e + 1 < in.length && !(in[e] == '\r' && in[e + 1] == '\n')) e++;
+            if (e + 1 >= in.length) break;
+            String hex = new String(in, p, e - p).trim();
+            int semi = hex.indexOf(';');
+            if (semi >= 0) hex = hex.substring(0, semi);
+            int n;
+            try { n = Integer.parseInt(hex, 16); } catch (NumberFormatException x) { break; }
+            if (n == 0) break;
+            p = e + 2;
+            if (p + n > in.length) n = in.length - p;
+            out.write(in, p, n);
+            p += n + 2;
+        }
+        return out.toByteArray();
+    }
+
+    /** Base64url without padding (RFC 4648 section 5), as PKCE wants it. */
+    static String base64Url(byte[] b) {
+        final String A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < b.length; i += 3) {
+            int n = (b[i] & 0xFF) << 16 | (i + 1 < b.length ? (b[i + 1] & 0xFF) << 8 : 0) | (i + 2 < b.length ? b[i + 2] & 0xFF : 0);
+            sb.append(A.charAt(n >> 18 & 63)).append(A.charAt(n >> 12 & 63));
+            if (i + 1 < b.length) sb.append(A.charAt(n >> 6 & 63));
+            if (i + 2 < b.length) sb.append(A.charAt(n & 63));
+        }
+        return sb.toString();
+    }
+
+    /** One parameter of a URL query ("a=1&b=x%20y"), decoded; "" when missing. */
+    static String queryParam(String query, String name) {
+        if (query == null) return "";
+        int q = query.indexOf('?');
+        if (q >= 0) query = query.substring(q + 1);
+        for (String kv : query.split("&")) {
+            int eq = kv.indexOf('=');
+            String k = eq < 0 ? kv : kv.substring(0, eq);
+            if (k.equals(name)) {
+                try { return java.net.URLDecoder.decode(eq < 0 ? "" : kv.substring(eq + 1), "UTF-8"); }
+                catch (Exception e) { return ""; }
+            }
+        }
+        return "";
+    }
+
+    /** A Spotify Client ID: 32 hex characters. */
+    static boolean validClientId(String s) {
+        return s != null && s.matches("[0-9a-fA-F]{32}");
+    }
+
+    /** Whether a Spotify Connect device is this speaker: same name, ignoring case, spaces and punctuation. */
+    static boolean sameDevice(String speakerName, String deviceName) {
+        String a = norm(speakerName).replace(" ", ""), b = norm(deviceName).replace(" ", "");
+        return a.length() > 0 && a.equals(b);
+    }
 }
