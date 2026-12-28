@@ -984,7 +984,23 @@ public class MainActivity extends Activity {
     }
 
 
+    /** Once Spotify is connected, the Spotify tab appears by itself (once: it can be removed in Settings → Tabs). */
+    boolean addSpotifyTab() {
+        if (prefs.getString(Spotify.P_REFRESH, "").length() == 0 || prefs.getBoolean("sp_tab_added", false)) return false;
+        String tabs = prefs.getString(PREF_TABS, DEFAULT_TABS);
+        java.util.List<String> ids = new java.util.ArrayList<String>(java.util.Arrays.asList(tabs.split(",")));
+        boolean added = false;
+        if (!ids.contains("spotify")) {
+            if (ids.size() >= MAX_TABS) ids.remove(ids.size() - 1); // full: Spotify takes the last place
+            ids.add("spotify");
+            added = true;
+        }
+        prefs.edit().putString(PREF_TABS, TextUtils.join(",", ids)).putBoolean("sp_tab_added", true).commit();
+        return added;
+    }
+
     void loadTabs() {
+        addSpotifyTab();
         String[] ids = prefs.getString(PREF_TABS, DEFAULT_TABS).split(",");
         java.util.List<String> keep = new java.util.ArrayList<String>();
         for (String id : ids) if (id.trim().length() > 0 && keep.size() < MAX_TABS) keep.add(id.trim());
@@ -1489,8 +1505,11 @@ public class MainActivity extends Activity {
                     ui.post(new Runnable() { public void run() {
                         status.setText(done ? spotifyStatus() : text);
                         if (done) {
-                            fillPanel(panel, note("Done. Tap the Spotify tab to start Liked Songs or a playlist.", C_TEXT));
-                            if (!settingsOpen()) flash("Spotify connected", C_TEXT, 3000);
+                            boolean added = addSpotifyTab();
+                            fillPanel(panel, note(added ? "Done. The Spotify tab is added: it appears when you close the settings."
+                                    : "Done. Tap the Spotify tab to start Liked Songs or a playlist.", C_TEXT));
+                            if (!settingsOpen() && added) recreate(); // settings closed meanwhile: show the new tab now
+                            else if (!settingsOpen()) flash("Spotify connected", C_TEXT, 3000);
                         }
                     } });
                 }
@@ -1556,6 +1575,7 @@ public class MainActivity extends Activity {
         disc.setText("Disconnect Spotify");
         disc.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             Spotify.disconnect();
+            prefs.edit().remove("sp_tab_added").commit(); // a new connection adds the tab again if it's missing
             status.setText(spotifyStatus());
             Diag.log("SPOTIFY", "disconnected");
         } });

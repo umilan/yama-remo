@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.74.2 (versionCode 96)
+- Fix: after connecting Spotify there was no Spotify tab (it isn't one of the default tabs).
+  Once Spotify is connected, the Spotify tab is added by itself, once; it can still be removed or
+  moved in Settings → Tabs. If all 7 tabs are taken, it replaces the last one.
+
 ## 1.74.1 (versionCode 95)
 - Fix: connecting Spotify failed with "SSL handshake aborted … handshake failure". Spotify's
   servers refuse Android 4.2's own TLS (it has no AES-GCM ciphers). The Spotify calls now use a
