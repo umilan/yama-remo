@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.74 (versionCode 94)
+- Spotify voice search: a "Speak" button next to Search in the Spotify picker. It uses Android's
+  speech recognition (the Google app) and is shown only when the tablet has it. What you say goes
+  into the search field and the search runs; tap a result to play it.
+
 ## 1.73 (versionCode 93)
 - Spotify search: the Spotify picker has a search field for songs and artists (up to 4 artists
   and 10 songs per search). A song plays on with the rest of its album, in order; an artist

@@ -1273,6 +1273,27 @@ public class MainActivity extends Activity {
         return "Spotify not reachable (" + e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "") + ")";
     }
 
+    static final int REQ_SPEECH = 41;
+    /** The open Spotify picker's search field and search action, for the voice result. */
+    EditText spotifyQuery;
+    Runnable spotifySearch;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_SPEECH) return;
+        java.util.ArrayList<String> said = data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+        if (res != RESULT_OK || said == null || said.isEmpty()) {
+            if (res != RESULT_CANCELED) flash("Didn't catch that \u2013 try again or type it", C_AMBER, 3000);
+            return;
+        }
+        Diag.log("SPOTIFY", "voice: " + said.get(0));
+        if (spotifyQuery != null && spotifySearch != null) {
+            spotifyQuery.setText(said.get(0));
+            spotifySearch.run();
+        }
+    }
+
     void spotifyGrid(final java.util.List<String[]> library) {
         final java.util.List<String[]> items = new java.util.ArrayList<String[]>(library);
         LinearLayout root = new LinearLayout(this);
@@ -1290,6 +1311,23 @@ public class MainActivity extends Activity {
         go.setText("Search");
         go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         row.addView(go);
+        // voice: Android's speech recognition (Google app), only shown when the tablet has it
+        final Intent speech = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        speech.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        speech.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a song or an artist");
+        speech.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        boolean canSpeak = false;
+        try { canSpeak = !getPackageManager().queryIntentActivities(speech, 0).isEmpty(); } catch (Exception ignored) { }
+        if (canSpeak) {
+            android.widget.Button mic = new android.widget.Button(this);
+            mic.setText("Speak");
+            mic.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            mic.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                try { startActivityForResult(speech, REQ_SPEECH); }
+                catch (Exception e) { Diag.log("SPOTIFY", "voice: " + e); flash("Voice input didn't start", C_AMBER, 3000); }
+            } });
+            row.addView(mic);
+        }
         final android.widget.Button lib = new android.widget.Button(this);
         lib.setText("Library");
         lib.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
@@ -1354,6 +1392,8 @@ public class MainActivity extends Activity {
             } });
         } };
         go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
+        spotifyQuery = q;
+        spotifySearch = doSearch;
         q.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) { doSearch.run(); return true; }
         });
@@ -1371,6 +1411,9 @@ public class MainActivity extends Activity {
                 .setView(root)
                 .setNegativeButton("Close", null)
                 .create();
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface d) { if (spotifyQuery == q) { spotifyQuery = null; spotifySearch = null; } }
+        });
         grid.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             public void onItemClick(android.widget.AdapterView<?> p, View v, int i, long id) {
                 dlg.dismiss();
