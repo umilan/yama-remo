@@ -52,6 +52,11 @@ public class ShotTest {
         ShadowSensorManager ssm = Shadow.extract(ctx.getSystemService(SensorManager.class));
         ssm.addSensor(ShadowSensor.newInstance(Sensor.TYPE_LIGHT));
         ctx.getSharedPreferences(MainActivity.PREFS, 0).edit().putString(MainActivity.PREF_IP, "127.0.0.1").commit();
+        // Spotify connected (fake tokens: nothing calls Spotify here), with the Spotify tab
+        ctx.getSharedPreferences(MainActivity.PREFS, 0).edit()
+                .putString(MainActivity.PREF_TABS, "airplay,aux,optical,bluetooth,net_radio,spotify")
+                .putString(Spotify.P_REFRESH, "fake").putString(Spotify.P_USER, "Milan")
+                .putBoolean("sp_tab_added", true).commit();
 
         String song = "{\"power\":\"on\",\"input\":\"airplay\",\"playback\":\"play\",\"volume\":34,"
                 + "\"artist\":\"Björk\",\"album\":\"Debut\",\"track\":\"Human Behaviour\"";
@@ -60,6 +65,29 @@ public class ShotTest {
         Diag.clear();
         settle(5);
         shotAwake("playing-airplay");
+
+        // Spotify page: library, then search results
+        java.util.List<String[]> lib = new java.util.ArrayList<String[]>();
+        lib.add(new String[] { "\u2665  Liked Songs", Spotify.LIKED });
+        for (String n : new String[] { "xmas csfr", "talklike", "G", "TE UX Summer Party", "Pohoda 2026",
+                "Pohoda 2026 Official Playlist", "liked likes", "Classics", "SHARPE festival",
+                "Radio_FM_2020-2024", "Radio_FM_2010-2019", "Sunday morning" })
+            lib.add(new String[] { n, "spotify:playlist:x" });
+        a.spotifyGrid(lib);
+        settle(1);
+        shot("spotify-library");
+        java.util.List<String[]> res = new java.util.ArrayList<String[]>();
+        res.add(new String[] { "Björk", "spotify:artist:1", "artist" });
+        res.add(new String[] { "Björk Guðmundsdóttir & Tríó Guðmundar Ingólfssonar", "spotify:artist:2", "artist" });
+        for (String[] t : new String[][] { { "Human Behaviour", "Björk" }, { "Army of Me", "Björk" }, { "Hyperballad", "Björk" },
+                { "Jóga", "Björk" }, { "It's Oh So Quiet", "Björk" }, { "Bachelorette", "Björk" }, { "Venus as a Boy", "Björk" } })
+            res.add(new String[] { t[0] + "\n" + t[1], "spotify:album:a spotify:track:t", "song" });
+        a.spotifyGrid(res);
+        a.spotifyQuery.setText("björk");
+        settle(1);
+        shot("spotify-search-results");
+        a.closeSpotify();
+        settle(1);
 
         state(song + ",\"art\":\"/art.png\"}");
         settle(5);
