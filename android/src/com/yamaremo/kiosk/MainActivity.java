@@ -1353,6 +1353,13 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Layout for a pill in the Spotify title row. (No copy constructor: that one needs Android 4.4.) */
+    LinearLayout.LayoutParams pillParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(60));
+        lp.leftMargin = dp(10);
+        return lp;
+    }
+
     void spotifyGrid(final java.util.List<String[]> library) {
         closeSpotify();
         final java.util.List<String[]> items = new java.util.ArrayList<String[]>(library);
@@ -1387,10 +1394,8 @@ public class MainActivity extends Activity {
         q.setMinHeight(dp(60));
         q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         row.addView(q, new LinearLayout.LayoutParams(0, dp(60), 1));
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(60));
-        gap.leftMargin = dp(10);
         final TextView go = pill("Search");
-        row.addView(go, gap);
+        row.addView(go, pillParams());
         // voice: Android's speech recognition (Google app), only shown when the tablet has it
         final Intent speech = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         speech.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -1404,11 +1409,11 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(speech, REQ_SPEECH); }
                 catch (Exception e) { Diag.log("SPOTIFY", "voice: " + e); flash("Voice input didn't start", C_AMBER, 3000); }
             } });
-            row.addView(mic, new LinearLayout.LayoutParams(gap));
+            row.addView(mic, pillParams());
         }
         final TextView lib = pill("Library");
         lib.setVisibility(View.GONE);
-        row.addView(lib, new LinearLayout.LayoutParams(gap));
+        row.addView(lib, pillParams());
         root.addView(row);
 
         final TextView info = new TextView(this);

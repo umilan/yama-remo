@@ -1,5 +1,12 @@
 # Android kiosk app — changelog
 
+## 1.76.1 (versionCode 100)
+- Fix: the app crashed when the Spotify page opened ("MusicCast Remote has stopped"). One layout
+  call on the new page exists only from Android 4.4; the tablet has 4.2.
+- New release check: `release.sh` now runs `tools/api-check.py` before it publishes. It looks
+  up every Android method the built app calls in Android 4.2's own classes, and stops the
+  release if one is missing.
+
 ## 1.76 (versionCode 99)
 - Spotify page in the app's own style instead of Android's grey pop-up: full screen and black,
   with the app's fonts, rounded dark tiles, and an ✕ in the corner like Settings. The system bars

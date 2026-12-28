@@ -12,6 +12,14 @@ Claude-Session: https://claude.ai/code/session_01RXigPz8r7sVFLM8zd2ph79"
 
 android/run-tests.sh || { echo "Tests failed: nothing released."; exit 1; }
 android/build-apk.sh >/dev/null
+# every Android call must exist on the tablet's Android 4.2 (else it crashes with NoSuchMethodError)
+A17="$HOME/.cache/yamaremo/android-all-4.2.2_r1.2-robolectric-r1.jar"
+if [ ! -f "$A17" ]; then
+    mkdir -p "$(dirname "$A17")"
+    curl -sfL -o "$A17" https://repo1.maven.org/maven2/org/robolectric/android-all/4.2.2_r1.2-robolectric-r1/android-all-4.2.2_r1.2-robolectric-r1.jar \
+        || { rm -f "$A17"; echo "Could not download the Android 4.2 classes for the API check: nothing released."; exit 1; }
+fi
+python3 android/tools/api-check.py "$A17" android/build/obj || { echo "Calls missing on Android 4.2: nothing released."; exit 1; }
 VN=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
 VC=$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' android/AndroidManifest.xml)
 
