@@ -27,6 +27,7 @@ sourceSets { test { resources { srcDir cfg } } }
 processTestResources.dependsOn roboConfig
 test {
     systemProperty 'robolectric.graphicsMode', 'NATIVE'
+    systemProperty 'robolectric.usePreinstrumentedJars', 'false'
     systemProperty 'fake.dir', file('fake').absolutePath
     systemProperty 'shots.dir', project.findProperty('shotsDir') ?: file('../../screenshots').absolutePath
     testLogging { showStandardStreams = true; exceptionFormat 'full' }
