@@ -1,7 +1,7 @@
 // Renders the real app screens to PNG with Robolectric (Android 14 framework on the JVM, native graphics).
 // Run ./run.sh from this folder; see the comment there.
 plugins { id 'java' }
-repositories { mavenCentral() }
+repositories { mavenLocal(); mavenCentral() }
 // androidx.test lives on Google's Maven only; tiny stand-ins are in src/test/java/androidx
 configurations.all { exclude group: 'androidx.test'; exclude group: 'androidx.test.espresso' }
 def app = file('../..')
