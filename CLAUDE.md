@@ -20,6 +20,9 @@ Every feature or fix to the Android app ships as a new version:
    (`cdn.jsdelivr.net/gh/umilan/yama-remo@<sha>/…`), and pushes both. jsDelivr caches `@main` for
    hours, but a commit-id URL is always fresh; the tablet reads version.json mainly from githack.
    Only the newest 10 APKs stay in `android/releases/` (older ones are removed by release.sh).
+   After the build it runs `android/tools/api-check.py`, which stops the release if the app calls
+   any Android method that Android 4.2 (the tablet) doesn't have. Javac can't catch these: the
+   app compiles against API 23, so a call can bind to a newer overload and crash on the tablet.
 
 ## Reporting
 
