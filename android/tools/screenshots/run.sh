@@ -4,7 +4,10 @@
 # speaker (fake/speaker.py on 127.0.0.1:80, so it needs root). Needs Gradle, Python 3 and Maven Central.
 set -e
 cd "$(dirname "$0")"
-(cd ../.. && ./build-apk.sh >/dev/null)            # resources (build/unsigned.apk) + R.java
+# resources (build/unsigned.apk) + R.java. build-apk.sh also rewrites version.json and the APKs:
+# put back the released ones, or a commit of the screenshots could break the tablet's update.
+(cd ../.. && cp version.json build-version.json.keep && ./build-apk.sh >/dev/null \
+    && mv build-version.json.keep version.json && git checkout -q -- yamaremo-kiosk.apk releases 2>/dev/null; true)
 # Robolectric's own download is flaky behind proxies, and Maven Central often refuses the
 # pre-instrumented jar (HTTP 429): use the plain android-all jar, instrumented while running
 # (robolectric.usePreinstrumentedJars=false in build.gradle).
