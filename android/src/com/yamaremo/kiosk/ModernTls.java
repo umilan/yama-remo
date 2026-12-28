@@ -12,6 +12,7 @@ import org.spongycastle.crypto.tls.TlsClientProtocol;
 import org.spongycastle.crypto.tls.TlsCredentials;
 import org.spongycastle.crypto.tls.TlsExtensionsUtils;
 import org.spongycastle.crypto.tls.TlsFatalAlert;
+import org.spongycastle.crypto.tls.TlsNoCloseNotifyException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -75,8 +76,23 @@ final class ModernTls {
             }
         };
         proto.connect(client);
+        // Spotify's API servers just close the connection, without TLS's close_notify; Spongy Castle
+        // reports that as an error. The end of the data is the end of the reply (HTTP/1.0,
+        // Connection: close): request() checks it against Content-Length.
+        final InputStream raw = proto.getInputStream();
+        final InputStream in = new InputStream() {
+            @Override public int read() throws IOException {
+                byte[] b = new byte[1];
+                int n = read(b, 0, 1);
+                return n <= 0 ? -1 : b[0] & 0xFF;
+            }
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                try { return raw.read(b, off, len); }
+                catch (TlsNoCloseNotifyException e) { return -1; }
+            }
+        };
         return new Socket() {
-            @Override public InputStream getInputStream() { return proto.getInputStream(); }
+            @Override public InputStream getInputStream() { return in; }
             @Override public OutputStream getOutputStream() { return proto.getOutputStream(); }
             @Override public synchronized void close() throws IOException {
                 try { proto.close(); } catch (IOException ignored) { }

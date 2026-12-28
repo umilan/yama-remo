@@ -1,5 +1,11 @@
 # Android kiosk app — changelog
 
+## 1.75.1 (versionCode 98)
+- Fix: the Spotify tab showed "Spotify not reachable (TlsNoCloseNotifyException…)". Spotify's
+  API servers close the connection without TLS's closing message; the bundled TLS took that
+  as an error although the whole reply had arrived. The end of the connection now ends the
+  reply, and the reply's length is checked against Content-Length instead.
+
 ## 1.75 (versionCode 97)
 - Short tab names when space is tight: a tab whose name doesn't fit at the normal text size
   shows a short name instead of shrinking all tabs: Bluetooth → BT, Optical → Opt,

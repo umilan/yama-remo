@@ -296,8 +296,14 @@ class Updater {
             String[] status = lines[0].split(" ");
             int code = status.length > 1 ? Integer.parseInt(status[1]) : 0;
             boolean chunked = false;
-            for (String l : lines)
+            int length = -1;
+            for (String l : lines) {
                 if (l.regionMatches(true, 0, "Transfer-Encoding:", 0, 18) && l.toLowerCase(java.util.Locale.US).contains("chunked")) chunked = true;
+                if (l.regionMatches(true, 0, "Content-Length:", 0, 15)) {
+                    try { length = Integer.parseInt(l.substring(15).trim()); } catch (NumberFormatException ignored) { }
+                }
+            }
+            if (length >= 0 && data.length - hdrEnd - 4 < length) throw new IOException("reply cut short");
             byte[] b = new byte[data.length - hdrEnd - 4];
             System.arraycopy(data, hdrEnd + 4, b, 0, b.length);
             if (chunked) b = TextLogic.unchunk(b);
