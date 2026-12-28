@@ -13,6 +13,7 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testRuntimeOnly 'org.robolectric:android-all:14-robolectric-10818077'
+    implementation fileTree(dir: "$app/libs", include: '*.jar') // the app's bundled libraries (Spongy Castle)
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-nowarn'] }
 def cfg = file("$buildDir/robocfg")
