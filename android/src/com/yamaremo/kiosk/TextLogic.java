@@ -85,6 +85,18 @@ final class TextLogic {
         return t.length() > 0 ? Character.toUpperCase(t.charAt(0)) + t.substring(1) : id;
     }
 
+    /** Short tab name for when the full one doesn't fit ("Bluetooth" -> "BT"). */
+    static String tabShortLabel(String id) {
+        String[][] SHORT = {
+                { "airplay", "Air" }, { "optical", "Opt" }, { "bluetooth", "BT" }, { "spotify", "Spot" },
+                { "coaxial", "Coax" }, { "amazon_music", "Amazon" }, { "mc_link", "Link" }, { "line_in", "Line" },
+                { "line1", "L1" }, { "line2", "L2" }, { "line3", "L3" }, { "server", "Srv" }, { "deezer", "Dzr" },
+                { "napster", "Nap" }, { "pandora", "Pand" }, { "siriusxm", "SXM" }, { "tuner", "FM" }, { "phono", "Phon" },
+        };
+        for (String[] s : SHORT) if (s[0].equals(id)) return s[1];
+        return tabLabel(id);
+    }
+
     static String tabsSummary(String csv) {
         StringBuilder sb = new StringBuilder();
         for (String id : csv.split(",")) if (id.length() > 0) sb.append(sb.length() > 0 ? ", " : "").append(tabLabel(id));

@@ -616,6 +616,8 @@ public class MainActivity extends Activity {
             final int idx = i;
             Btn t = new Btn(this);
             t.label = SRC_LABEL[i];
+            t.fullLabel = SRC_LABEL[i];
+            t.shortLabel = tabShortLabel(SRC_ID[i]);
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { selectInput(idx); }
             });
@@ -921,6 +923,14 @@ public class MainActivity extends Activity {
         java.util.List<Btn> tabs = new java.util.ArrayList<Btn>(java.util.Arrays.asList(srcBtns));
         if (otherTab.getVisibility() == View.VISIBLE) tabs.add(otherTab);
         tabs.add(offBtn);
+        // a tab whose name doesn't fit at the normal size uses its short name ("BT", "Opt")
+        for (Btn b : tabs) {
+            if (b.fullLabel == null || b.getWidth() <= 0) continue;
+            String before = b.label;
+            b.label = b.fullLabel;
+            if (b.shortLabel != null && b.fittingTextPx(false) < b.normalTextPx() - 0.5f) b.label = b.shortLabel;
+            if (!b.label.equals(before)) b.invalidate();
+        }
         float min = Float.MAX_VALUE;
         for (Btn b : tabs) if (b.getWidth() > 0) min = Math.min(min, b.fittingTextPx(false));
         if (min < Float.MAX_VALUE) for (Btn b : tabs) if (b.fixedTextPx != min) { b.fixedTextPx = min; b.invalidate(); }

@@ -100,6 +100,11 @@ public class TextLogicTest {
         eq("host other", false, hostMatches("spotify.com.evil.net", "spotify.com"));
         eq("host bare wildcard", false, hostMatches("*.com", "spotify.com"));
 
+        eq("short bluetooth", "BT", tabShortLabel("bluetooth"));
+        eq("short optical", "Opt", tabShortLabel("optical"));
+        eq("short radio stays", "Radio", tabShortLabel("net_radio"));
+        eq("short unknown", "Some input", tabShortLabel("some_input"));
+
         System.out.println(run + " checks, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

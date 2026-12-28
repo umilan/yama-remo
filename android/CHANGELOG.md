@@ -1,5 +1,10 @@
 # Android kiosk app — changelog
 
+## 1.75 (versionCode 97)
+- Short tab names when space is tight: a tab whose name doesn't fit at the normal text size
+  shows a short name instead of shrinking all tabs: Bluetooth → BT, Optical → Opt,
+  AirPlay → Air, Spotify → Spot (also Coax, L1–L3, Link, …). Tabs that fit keep their full name.
+
 ## 1.74.2 (versionCode 96)
 - Fix: after connecting Spotify there was no Spotify tab (it isn't one of the default tabs).
   Once Spotify is connected, the Spotify tab is added by itself, once; it can still be removed or

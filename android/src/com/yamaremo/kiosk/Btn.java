@@ -21,6 +21,8 @@ public class Btn extends View {
             ICON_SPEAKER = 9, ICON_MUTED = 10;
 
     String label = "";
+    /** Tabs: full name, and the short one used when the full one doesn't fit at the normal size. */
+    String fullLabel, shortLabel;
     int icon = ICON_NONE;
     int bg = 0;
     int fg = MainActivity.C_TEXT;
@@ -60,6 +62,8 @@ public class Btn extends View {
         while (size > sp(8) && max > 0 && p.measureText(label) > max) { size *= 0.94f; p.setTextSize(size); }
         return size;
     }
+
+    float normalTextPx() { return sp(textSize) * Fonts.scale; }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     float sp(float v) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics()); }
