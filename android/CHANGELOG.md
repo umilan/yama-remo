@@ -1,5 +1,14 @@
 # Android kiosk app — changelog
 
+## 1.76 (versionCode 99)
+- Spotify page in the app's own style instead of Android's grey pop-up: full screen and black,
+  with the app's fonts, rounded dark tiles, and an ✕ in the corner like Settings. The system bars
+  stay hidden.
+  - Liked Songs is the amber tile; artists have a slightly lighter tile.
+  - Songs show the song name with the artist below in gray.
+  - The search field, Search, Speak and Library sit in the title row.
+- Back closes the Spotify page.
+
 ## 1.75.1 (versionCode 98)
 - Fix: the Spotify tab showed "Spotify not reachable (TlsNoCloseNotifyException…)". Spotify's
   API servers close the connection without TLS's closing message; the bundled TLS took that

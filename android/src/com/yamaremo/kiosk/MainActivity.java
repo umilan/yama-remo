@@ -528,7 +528,10 @@ public class MainActivity extends Activity {
 
     /** Kiosk: Back does nothing. */
     @Override
-    public void onBackPressed() { if (settingsOpen() && settingsSave != null) settingsSave.run(); }
+    public void onBackPressed() {
+        if (spotifyScreen != null) { closeSpotify(); return; }
+        if (settingsOpen() && settingsSave != null) settingsSave.run();
+    }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
@@ -1320,23 +1323,74 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The open Spotify page (full screen, like Settings), or null. */
+    View spotifyScreen;
+
+    void closeSpotify() {
+        if (spotifyScreen == null) return;
+        View v = spotifyScreen;
+        spotifyScreen = null;
+        spotifyQuery = null;
+        spotifySearch = null;
+        try {
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
+        } catch (Exception ignored) { }
+        ((ViewGroup) contentRoot).removeView(v);
+        hideSystemBars();
+    }
+
+    /** A flat rounded text button in the app's style. */
+    TextView pill(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTypeface(Fonts.bold);
+        t.setTextColor(C_TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(60));
+        t.setPadding(dp(22), 0, dp(22), 0);
+        t.setBackgroundDrawable(roundedBg(0xFF262626));
+        return t;
+    }
+
     void spotifyGrid(final java.util.List<String[]> library) {
+        closeSpotify();
         final java.util.List<String[]> items = new java.util.ArrayList<String[]>(library);
+        final SafeFrame screen = new SafeFrame(this);
+        screen.onError = new SafeFrame.OnError() { public void onError(Throwable t) { closeSpotify(); flash("Spotify page failed: " + t, C_AMBER, 6000); } };
+        screen.setBackgroundColor(C_BG);
+        screen.setClickable(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(12), dp(12), 0);
+        root.setPadding(dp(28), dp(18), dp(28), 0);
+
+        // title row: "Spotify", search field, Search, Speak, Library; the X sits in the corner
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, 0, dp(72), 0);
+        TextView title = new TextView(this);
+        title.setText("Spotify");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        title.setTypeface(Fonts.bold);
+        title.setTextColor(C_TEXT);
+        title.setPadding(0, 0, dp(20), 0);
+        row.addView(title);
         final EditText q = new EditText(this);
-        q.setHint("Search songs or artists");
+        q.setHint("Song or artist");
+        q.setHintTextColor(C_DIM);
+        q.setTextColor(C_TEXT);
+        q.setTypeface(Fonts.regular);
         q.setSingleLine(true);
         q.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        row.addView(q, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        final android.widget.Button go = new android.widget.Button(this);
-        go.setText("Search");
-        go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        row.addView(go);
+        q.setBackgroundDrawable(roundedBg(0xFF1A1A1A));
+        q.setPadding(dp(18), 0, dp(18), 0);
+        q.setMinHeight(dp(60));
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        row.addView(q, new LinearLayout.LayoutParams(0, dp(60), 1));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(60));
+        gap.leftMargin = dp(10);
+        final TextView go = pill("Search");
+        row.addView(go, gap);
         // voice: Android's speech recognition (Google app), only shown when the tablet has it
         final Intent speech = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         speech.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -1345,32 +1399,34 @@ public class MainActivity extends Activity {
         boolean canSpeak = false;
         try { canSpeak = !getPackageManager().queryIntentActivities(speech, 0).isEmpty(); } catch (Exception ignored) { }
         if (canSpeak) {
-            android.widget.Button mic = new android.widget.Button(this);
-            mic.setText("Speak");
-            mic.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            TextView mic = pill("Speak");
             mic.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                 try { startActivityForResult(speech, REQ_SPEECH); }
                 catch (Exception e) { Diag.log("SPOTIFY", "voice: " + e); flash("Voice input didn't start", C_AMBER, 3000); }
             } });
-            row.addView(mic);
+            row.addView(mic, new LinearLayout.LayoutParams(gap));
         }
-        final android.widget.Button lib = new android.widget.Button(this);
-        lib.setText("Library");
-        lib.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        final TextView lib = pill("Library");
         lib.setVisibility(View.GONE);
-        row.addView(lib);
+        row.addView(lib, new LinearLayout.LayoutParams(gap));
         root.addView(row);
+
         final TextView info = new TextView(this);
         info.setTextColor(C_GRAY);
+        info.setTypeface(Fonts.regular);
         info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        info.setVisibility(View.GONE);
+        info.setPadding(dp(4), dp(10), 0, 0);
+        info.setText("Liked Songs and playlists play shuffled.");
         root.addView(info);
 
         final android.widget.GridView grid = new android.widget.GridView(this);
         grid.setNumColumns(3);
-        grid.setVerticalSpacing(dp(8));
-        grid.setHorizontalSpacing(dp(8));
-        grid.setPadding(0, dp(8), 0, dp(12));
+        grid.setVerticalSpacing(dp(10));
+        grid.setHorizontalSpacing(dp(10));
+        grid.setPadding(0, dp(12), 0, dp(24));
+        grid.setClipToPadding(false);
+        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setVerticalScrollBarEnabled(false);
         final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             public int getCount() { return items.size(); }
             public Object getItem(int i) { return items.get(i); }
@@ -1379,28 +1435,50 @@ public class MainActivity extends Activity {
                 TextView t = cv instanceof TextView ? (TextView) cv : new TextView(MainActivity.this);
                 String[] it = items.get(i);
                 boolean liked = Spotify.LIKED.equals(it[1]), artist = it.length > 2 && "artist".equals(it[2]);
-                t.setText(artist ? it[0] + "\n(artist)" : it[0]);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20 * Fonts.scale);
+                // first line bold, second line (artist of a song / "Artist") small and gray
+                String main = it[0], sub = artist ? "Artist" : "";
+                int nl = main.indexOf('\n');
+                if (nl >= 0) { sub = main.substring(nl + 1); main = main.substring(0, nl); }
+                if (liked) main = "Liked Songs";
+                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(main);
+                if (sub.length() > 0) {
+                    int from = sb.length();
+                    sb.append("\n").append(sub);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(liked ? C_BG : C_GRAY), from, sb.length(), 0);
+                    sb.setSpan(new android.text.style.RelativeSizeSpan(0.75f), from, sb.length(), 0);
+                }
+                t.setText(sb);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22 * Fonts.scale);
                 t.setTypeface(Fonts.bold);
                 t.setGravity(Gravity.CENTER);
-                t.setMinHeight(dp(84));
-                t.setPadding(dp(8), dp(8), dp(8), dp(8));
-                t.setMaxLines(2);
+                t.setMinHeight(dp(96));
+                t.setPadding(dp(12), dp(8), dp(12), dp(8));
+                t.setMaxLines(3);
                 t.setEllipsize(TextUtils.TruncateAt.END);
                 t.setTextColor(liked ? C_BG : C_TEXT);
-                t.setBackgroundColor(liked ? 0xFF1ED760 : artist ? 0xFF203a2a : 0xFF2A2A2A);
+                t.setBackgroundDrawable(roundedBg(liked ? C_ACCENT : artist ? 0xFF222222 : 0xFF161616));
                 return t;
             }
         };
         grid.setAdapter(adapter);
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        screen.addView(root, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        Btn x = new Btn(this);
+        x.label = "\u2715";
+        x.textSize = 30;
+        x.bold = false;
+        x.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeSpotify(); } });
+        android.widget.FrameLayout.LayoutParams xl = new android.widget.FrameLayout.LayoutParams(dp(80), dp(80));
+        xl.gravity = Gravity.TOP | Gravity.RIGHT;
+        screen.addView(x, xl);
 
         final Runnable doSearch = new Runnable() { public void run() {
             final String text = q.getText().toString().trim();
             if (text.length() == 0) return;
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(q.getWindowToken(), 0);
+            hideSystemBars();
             info.setText("Searching\u2026");
-            info.setVisibility(View.VISIBLE);
             spot.execute(new Runnable() { public void run() {
                 java.util.List<String[]> r = null;
                 String err = null;
@@ -1412,14 +1490,14 @@ public class MainActivity extends Activity {
                     items.clear();
                     items.addAll(res);
                     adapter.notifyDataSetChanged();
-                    info.setText(res.isEmpty() ? "Nothing found for \u201c" + text + "\u201d" : "Songs play on with the rest of their album.");
+                    grid.setSelection(0);
+                    info.setText(res.isEmpty() ? "Nothing found for \u201c" + text + "\u201d"
+                            : "\u201c" + text + "\u201d \u2013 a song plays on with the rest of its album.");
                     lib.setVisibility(View.VISIBLE);
                 } });
             } });
         } };
         go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { doSearch.run(); } });
-        spotifyQuery = q;
-        spotifySearch = doSearch;
         q.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) { doSearch.run(); return true; }
         });
@@ -1427,29 +1505,25 @@ public class MainActivity extends Activity {
             items.clear();
             items.addAll(library);
             adapter.notifyDataSetChanged();
-            info.setVisibility(View.GONE);
+            info.setText("Liked Songs and playlists play shuffled.");
             lib.setVisibility(View.GONE);
             q.setText("");
         } });
-
-        final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Spotify")
-                .setView(root)
-                .setNegativeButton("Close", null)
-                .create();
-        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            public void onDismiss(DialogInterface d) { if (spotifyQuery == q) { spotifyQuery = null; spotifySearch = null; } }
-        });
         grid.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             public void onItemClick(android.widget.AdapterView<?> p, View v, int i, long id) {
-                dlg.dismiss();
-                startSpotify(items.get(i)[0].replace("\n", " \u2013 "), items.get(i)[1]);
+                String[] it = items.get(i);
+                closeSpotify();
+                startSpotify(Spotify.LIKED.equals(it[1]) ? "Liked Songs" : it[0].replace("\n", " \u2013 "), it[1]);
             }
         });
-        dlg.show();
-        // keep the dialog tall so results have room, and let the keyboard push it up
-        dlg.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        spotifyQuery = q;
+        spotifySearch = doSearch;
+        spotifyScreen = screen;
+        ((ViewGroup) contentRoot).addView(screen, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (dimOverlay != null) dimOverlay.bringToFront();
+        screen.setFocusableInTouchMode(true);
+        screen.requestFocus(); // keeps the keyboard closed until the field is tapped
     }
 
     /** Turns the speaker on, switches it to Spotify, waits until Spotify sees it, then plays. */
