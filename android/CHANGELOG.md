@@ -1,5 +1,21 @@
 # Android kiosk app — changelog
 
+## 1.77 (versionCode 101)
+- Spotify no longer gets stuck:
+  - One kept-open connection to Spotify (HTTP keep-alive) instead of a new secure connection
+    for every request. On the tablet each new connection costs seconds (the bundled TLS does the
+    key exchange in plain Java), and starting a playlist takes about ten requests.
+  - Every Spotify action runs on its own, and a newer one cancels the older: tapping again or
+    choosing another tab no longer waits behind a slow request.
+  - Before it presses play, the app checks that the speaker is still on Spotify. If it was
+    switched meanwhile (e.g. AirPlay from a phone), Spotify isn't started and the speaker stays
+    where it is.
+  - Shows what it is doing ("Waiting for the speaker to appear in Spotify… 3/8"), and the
+    Diagnostics log records how long each Spotify action took.
+- Settings → Restart: "Reboot the tablet". Android lets an app restart the tablet only when
+  the tablet is rooted (or the app is a system app); otherwise the button says so and what to do
+  instead.
+
 ## 1.76.1 (versionCode 100)
 - Fix: the app crashed when the Spotify page opened ("MusicCast Remote has stopped"). One layout
   call on the new page exists only from Android 4.4; the tablet has 4.2.

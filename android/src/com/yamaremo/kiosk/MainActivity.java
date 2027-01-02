@@ -158,8 +158,6 @@ public class MainActivity extends Activity {
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService net = Executors.newSingleThreadExecutor();
-    /** Spotify Web API calls: slow (internet), so they don't hold up the speaker's own requests. */
-    final ExecutorService spot = Executors.newSingleThreadExecutor();
     final AtomicBoolean polling = new AtomicBoolean(false);
     final AtomicInteger pendingVolume = new AtomicInteger(-1);
     SharedPreferences prefs;
@@ -1284,15 +1282,42 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
     // Spotify
     // ------------------------------------------------------------------
+    /**
+     * Number of the newest Spotify action: a newer tap, or another tab, cancels older ones. Each
+     * action runs on its own thread, so one slow Spotify call can't hold up the next tap.
+     */
+    volatile int spotGen;
+
+    /** Cancels a Spotify action still running (it stops at its next step and says nothing). */
+    void cancelSpotify() { spotGen++; }
+
+    void spotifyThread(final Runnable r) {
+        Thread t = new Thread(r, "spotify");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Progress text for a running Spotify action, unless it was cancelled meanwhile. */
+    void spotifyProgress(final int gen, final String text) {
+        ui.post(new Runnable() { public void run() { if (gen == spotGen) flash(text, C_TEXT, 20000); } });
+    }
+
     void showSpotifyPicker() {
-        flash("Loading Spotify\u2026", C_TEXT, 8000);
-        spot.execute(new Runnable() { public void run() {
+        final int gen = ++spotGen;
+        flash("Loading Spotify\u2026", C_TEXT, 20000);
+        spotifyThread(new Runnable() { public void run() {
+            long t0 = System.currentTimeMillis();
             try {
                 final java.util.List<String[]> items = Spotify.library();
-                ui.post(new Runnable() { public void run() { flash("", C_TEXT, 1); spotifyGrid(items); } });
+                Diag.log("SPOTIFY", "library in " + (System.currentTimeMillis() - t0) + " ms, connections so far " + HttpKeepAlive.opened);
+                ui.post(new Runnable() { public void run() {
+                    if (gen != spotGen) return;
+                    flash("", C_TEXT, 1);
+                    spotifyGrid(items);
+                } });
             } catch (final Exception e) {
                 Diag.log("SPOTIFY", "library: " + e);
-                ui.post(new Runnable() { public void run() { flash(spotifyError(e), C_AMBER, 6000); } });
+                ui.post(new Runnable() { public void run() { if (gen == spotGen) flash(spotifyError(e), C_AMBER, 6000); } });
             }
         } });
     }
@@ -1484,7 +1509,7 @@ public class MainActivity extends Activity {
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(q.getWindowToken(), 0);
             hideSystemBars();
             info.setText("Searching\u2026");
-            spot.execute(new Runnable() { public void run() {
+            spotifyThread(new Runnable() { public void run() {
                 java.util.List<String[]> r = null;
                 String err = null;
                 try { r = Spotify.search(text); } catch (Exception e) { Diag.log("SPOTIFY", "search: " + e); err = spotifyError(e); }
@@ -1534,12 +1559,14 @@ public class MainActivity extends Activity {
     /** Turns the speaker on, switches it to Spotify, waits until Spotify sees it, then plays. */
     void startSpotify(final String name, final String uri) {
         final String label = name.replace("\u2665", "").trim();
+        final int gen = ++spotGen;
         if (!powerOn) { powerOn = true; powerTarget = true; powerChangedAt = System.currentTimeMillis(); }
         if (!"spotify".equals(input)) { inputChangedAt = System.currentTimeMillis(); track = ""; artist = ""; album = ""; playback = ""; }
         input = "spotify";
         render();
-        flash("Starting " + label + "\u2026", C_TEXT, 15000);
-        spot.execute(new Runnable() { public void run() {
+        flash("Starting " + label + "\u2026", C_TEXT, 20000);
+        spotifyThread(new Runnable() { public void run() {
+            long t0 = System.currentTimeMillis();
             String msg;
             int color = C_AMBER;
             try {
@@ -1553,10 +1580,15 @@ public class MainActivity extends Activity {
                 String[] dev = null;
                 java.util.List<String[]> devs = null;
                 for (int k = 0; k < 8 && dev == null; k++) {
-                    if (k > 0) Thread.sleep(1500); // a speaker that just woke up needs a moment to log in to Spotify
+                    if (gen != spotGen) return; // cancelled: another tab or a newer Spotify tap
+                    if (k > 0) {
+                        spotifyProgress(gen, "Waiting for the speaker to appear in Spotify\u2026 (" + (k + 1) + "/8)");
+                        Thread.sleep(1500); // a speaker that just woke up needs a moment to log in to Spotify
+                    }
                     devs = Spotify.devices();
                     dev = Spotify.findSpeaker(devs, speaker);
                 }
+                if (gen != spotGen) return;
                 if (dev == null) {
                     StringBuilder seen = new StringBuilder();
                     for (String[] d : devs) seen.append(seen.length() > 0 ? ", " : "").append(d[1]);
@@ -1565,18 +1597,32 @@ public class MainActivity extends Activity {
                             + (seen.length() > 0 ? " (it sees: " + seen + ")" : "")
                             + ". Play to it once from the phone, or pick it in Settings \u2192 Spotify.";
                 } else {
-                    Spotify.play(uri, dev[0]);
-                    Diag.log("SPOTIFY", "playing " + label + " on " + dev[1]);
-                    msg = "\u25b6  " + label;
-                    color = C_TEXT;
+                    // someone may have switched the speaker meanwhile (AirPlay from a phone): then don't take it back
+                    String now = null;
+                    try { now = new JSONObject(requestRetry("main/getStatus")).optString("input", null); } catch (Exception ignored) { }
+                    if (now != null && !"spotify".equals(now)) {
+                        Diag.log("SPOTIFY", "not started: the speaker switched to " + now);
+                        msg = "Spotify not started: the speaker switched to " + sourceLabel(now);
+                    } else {
+                        spotifyProgress(gen, "Starting " + label + "\u2026");
+                        Spotify.play(uri, dev[0]);
+                        msg = "\u25b6  " + label;
+                        color = C_TEXT;
+                    }
                 }
+                Diag.log("SPOTIFY", label + ": " + msg + " (" + (System.currentTimeMillis() - t0) + " ms, connections so far "
+                        + HttpKeepAlive.opened + ")");
             } catch (Exception e) {
                 Diag.log("SPOTIFY", "play: " + e);
                 msg = spotifyError(e);
             }
             final String m = msg;
             final int c = color;
-            ui.post(new Runnable() { public void run() { flash(m, c, c == C_TEXT ? 2500 : 8000); poll(); } });
+            ui.post(new Runnable() { public void run() {
+                if (gen != spotGen) return;
+                flash(m, c, c == C_TEXT ? 2500 : 8000);
+                poll();
+            } });
         } });
     }
 
@@ -1629,7 +1675,7 @@ public class MainActivity extends Activity {
         devBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             if (!Spotify.connected()) { fillPanel(devPanel, note("Connect Spotify first.", C_AMBER)); return; }
             fillPanel(devPanel, note("Asking Spotify for its devices\u2026", C_GRAY));
-            spot.execute(new Runnable() { public void run() {
+            spotifyThread(new Runnable() { public void run() {
                 java.util.List<String[]> d = null;
                 String err = null;
                 try { d = Spotify.devices(); } catch (Exception e) { err = spotifyError(e); }
@@ -2732,6 +2778,25 @@ public class MainActivity extends Activity {
                 hardReset();
             } });
             box.addView(resetBtn);
+            android.widget.Button rebootBtn = new android.widget.Button(this);
+            rebootBtn.setText("Reboot the tablet");
+            final TextView rebootNote = note("", C_AMBER);
+            rebootNote.setVisibility(View.GONE);
+            rebootBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                rebootNote.setText("Rebooting\u2026");
+                rebootNote.setTextColor(C_GRAY);
+                rebootNote.setVisibility(View.VISIBLE);
+                flushAutosave();
+                new Thread(new Runnable() { public void run() {
+                    final String why = rebootTablet();
+                    ui.post(new Runnable() { public void run() {
+                        rebootNote.setText(why);
+                        rebootNote.setTextColor(C_AMBER);
+                    } });
+                } }).start();
+            } });
+            box.addView(rebootBtn);
+            box.addView(rebootNote);
 
             clockSafeCb.setText("Keep the clock inside the screen (stops growing at the largest size that fits)");
             clockSafeCb.setChecked(prefs.getBoolean(PREF_CLOCK_SAFE, false));
@@ -3405,6 +3470,31 @@ public class MainActivity extends Activity {
         System.exit(0);
     }
 
+    /**
+     * Restarts Android. An ordinary app may not do that: it works only if the tablet is rooted
+     * (su) or the app is a system app. Returns why it didn't work (when it returns at all).
+     */
+    String rebootTablet() {
+        Diag.log("APP", "reboot requested");
+        try {
+            ((android.os.PowerManager) getSystemService(POWER_SERVICE)).reboot(null);
+        } catch (Throwable t) { /* SecurityException: not a system app */ }
+        try {
+            Process p = Runtime.getRuntime().exec(new String[] { "su", "-c", "reboot" });
+            long end = System.currentTimeMillis() + 20000; // time to answer a root prompt
+            while (System.currentTimeMillis() < end) {
+                try { int code = p.exitValue(); Diag.log("APP", "su reboot exit " + code); break; }
+                catch (IllegalThreadStateException running) { Thread.sleep(300); }
+            }
+            p.destroy();
+        } catch (Throwable t) {
+            Diag.log("APP", "reboot: " + t);
+        }
+        return "The tablet didn't restart: Android lets an app do this only on a rooted tablet. "
+                + "Instead: hold the power button \u2192 Power off, then switch it on. "
+                + "\u201cKill and restart the app\u201d above fixes most problems too.";
+    }
+
     /** Erases every setting (back to a fresh install) and restarts. */
     void hardReset() {
         ui.removeCallbacks(runAutosave);
@@ -3439,6 +3529,7 @@ public class MainActivity extends Activity {
     }
 
     void selectInput(int idx) {
+        if (!"spotify".equals(SRC_ID[idx])) cancelSpotify();
         // the Radio tab while already on Radio: pick a station
         if ("net_radio".equals(SRC_ID[idx]) && "net_radio".equals(input) && connected && powerOn) { showStationPicker(); return; }
         // the Spotify tab: pick Liked Songs or a playlist (when the tablet is connected to Spotify)

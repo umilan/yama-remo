@@ -259,18 +259,14 @@ class Updater {
      */
     static String[] request(String method, String url, String[] headers, byte[] body) throws Exception {
         URL u = new URL(url);
-        Socket s;
         if ("https".equalsIgnoreCase(u.getProtocol())) {
-            // Spotify refuses Android 4.2's own TLS (no AES-GCM there): use our bundled TLS 1.2
+            // Spotify refuses Android 4.2's own TLS (no AES-GCM there): our bundled TLS 1.2, over a
+            // kept-open connection (a new handshake costs seconds on the tablet)
             if (trust == null) trust = x509(null);
-            Socket plain = new Socket();
-            plain.connect(new InetSocketAddress(u.getHost(), u.getPort() > 0 ? u.getPort() : 443), 8000);
-            plain.setSoTimeout(15000);
-            try { s = ModernTls.wrap(plain, u.getHost(), trust); }
-            catch (Exception e) { try { plain.close(); } catch (IOException ignored) { } throw e; }
-        } else {
-            s = open(u);
+            HttpKeepAlive.trust = trust;
+            return HttpKeepAlive.request(method, url, headers, body);
         }
+        Socket s = open(u);
         try {
             StringBuilder req = new StringBuilder();
             req.append(method).append(' ').append(u.getFile().length() > 0 ? u.getFile() : "/").append(" HTTP/1.0\r\n")
